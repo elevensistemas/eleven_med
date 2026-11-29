@@ -13,17 +13,14 @@
         .patient-info { display: flex; justify-content: space-between; margin-bottom: 30px; }
         .patient-details { width: 45%; }
         .patient-notes { width: 50%; padding-left: 20px; font-size: 10.5pt; }
-        .visit-item { border-top: 1px solid #000; padding-top: 15px; margin-bottom: 25px; page-break-inside: avoid; }
-        .visit-header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 10px; font-size: 11pt; }
-        .visit-content { display: flex; flex-direction: column; gap: 6px; margin-left: 5px; }
-        .row-data { display: flex; }
-        .label { width: 110px; font-weight: bold; }
+        .visit-item { border-top: 1px solid #bbb; padding-top: 8px; margin-bottom: 10px; page-break-inside: avoid; }
+        .visit-header { display: flex; justify-content: space-between; font-weight: bold; margin-bottom: 4px; font-size: 10pt; border-bottom: 1px dotted #ddd; padding-bottom: 2px; }
+        .visit-grid { display: flex; gap: 18px; align-items: flex-start; font-size: 9.8pt; line-height: 1.32; }
+        .visit-col { flex: 1; }
+        .row-data { display: flex; margin-bottom: 2px; }
+        .label { width: 88px; font-weight: bold; flex-shrink: 0; }
         .value { flex: 1; white-space: pre-line; }
-        .refraccion-box { align-self: flex-end; width: 280px; margin-top: 8px; margin-right: 20px; }
-        .refraccion-row { display: flex; justify-content: flex-end; gap: 15px; margin-bottom: 2px; }
-        .refraccion-label { width: 80px; text-align: right; font-weight: bold; }
-        .refraccion-value { width: 120px; text-align: left; }
-        .surgery-print-item { margin-left: 35px; border-left: 3px solid #000; padding: 10px 14px; margin-bottom: 22px; page-break-inside: avoid; background-color: #fafafa; }
+        .surgery-print-item { margin-left: 20px; border-left: 3px solid #000; padding: 4px 10px; margin-bottom: 8px; page-break-inside: avoid; background-color: #fafafa; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 9.8pt; }
         @media print {
             body { padding: 0; background: #fff; }
             .document-container { padding: 0; box-shadow: none; max-width: 100%; margin: 0; }
@@ -95,69 +92,55 @@
                             <div>Visita: {{ $visit->created_at->format('d-M-Y') }}</div>
                             <div>Médico: {{ $visit->doctor->name ?? 'Staff' }}</div>
                         </div>
-                        
-                        <div class="visit-content">
-                            @if($visit->motivo_consulta)
-                                <div class="row-data">
-                                    <div class="label">Motivo:</div>
-                                    <div class="value">{{ $visit->motivo_consulta }}</div>
-                                </div>
-                            @endif
 
-                            @if($visit->diagnostico)
-                                <div class="row-data">
-                                    <div class="label">Diagnóstico:</div>
-                                    <div class="value">{{ $visit->diagnostico }}</div>
-                                </div>
-                            @endif
-
-                            @if($visit->tratamiento_oftalmologico || $visit->av_od_lejos || $visit->av_oi_lejos || $visit->av_od_cerca || $visit->av_oi_cerca)
-                                <div class="row-data">
-                                    <div class="label">Tratamiento:</div>
-                                    <div class="value">
-                                        @if($visit->tratamiento_oftalmologico)
-                                            <div>{{ $visit->tratamiento_oftalmologico }}</div>
-                                        @endif
-                                    </div>
-                                </div>
-                                
-                                @if($visit->av_od_lejos || $visit->av_oi_lejos || $visit->av_od_cerca || $visit->av_oi_cerca)
-                                    <div class="refraccion-box">
-                                        @if($visit->av_od_lejos)<div class="refraccion-row"><div class="refraccion-label">OD Lejos:</div><div class="refraccion-value">{{ $visit->av_od_lejos }}</div></div>@endif
-                                        @if($visit->av_oi_lejos)<div class="refraccion-row"><div class="refraccion-label">OI Lejos:</div><div class="refraccion-value">{{ $visit->av_oi_lejos }}</div></div>@endif
-                                        @if($visit->av_od_cerca)<div class="refraccion-row"><div class="refraccion-label">OD Cerca:</div><div class="refraccion-value">{{ $visit->av_od_cerca }}</div></div>@endif
-                                        @if($visit->av_oi_cerca)<div class="refraccion-row"><div class="refraccion-label">OI Cerca:</div><div class="refraccion-value">{{ $visit->av_oi_cerca }}</div></div>@endif
-                                    </div>
+                        <div class="visit-grid">
+                            <div class="visit-col">
+                                @if($visit->motivo_consulta)
+                                    <div class="row-data"><div class="label">Motivo:</div><div class="value">{{ $visit->motivo_consulta }}</div></div>
                                 @endif
-                            @endif
-
-                            @if($visit->pio || $visit->bmc || $visit->obi || $visit->otros_examen || $visit->antecedentes_oftalmologicos)
-                                <div style="margin-top: 10px; border-top: 1px dotted #ccc; padding-top: 5px;">
-                                    <div class="row-data">
-                                        <div class="label">Examen:</div>
+                                @if($visit->diagnostico)
+                                    <div class="row-data"><div class="label">Diagnóstico:</div><div class="value">{{ $visit->diagnostico }}</div></div>
+                                @endif
+                                @if($visit->pio || $visit->bmc || $visit->obi || $visit->otros_examen || $visit->antecedentes_oftalmologicos)
+                                    <div class="row-data" style="margin-top: 3px;">
+                                        <div class="label">Examen Gral:</div>
                                         <div class="value">
-                                            @if($visit->antecedentes_oftalmologicos)<div style="margin-bottom:2px;"><strong>Ant. Oftalm.:</strong> {{ $visit->antecedentes_oftalmologicos }}</div>@endif
-                                            @if($visit->pio)<div style="margin-bottom:2px;"><strong>PIO:</strong> {{ $visit->pio }}</div>@endif
-                                            @if($visit->bmc)<div style="margin-bottom:2px;"><strong>BMC:</strong> {{ $visit->bmc }}</div>@endif
-                                            @if($visit->obi)<div style="margin-bottom:2px;"><strong>OBI:</strong> {{ $visit->obi }}</div>@endif
-                                            @if($visit->otros_examen)<div style="margin-bottom:2px;"><strong>Otros:</strong> {{ $visit->otros_examen }}</div>@endif
+                                            @if($visit->antecedentes_oftalmologicos)<div><strong>Ant. Oftalm.:</strong> {{ $visit->antecedentes_oftalmologicos }}</div>@endif
+                                            @if($visit->pio)<div><strong>PIO:</strong> {{ $visit->pio }}</div>@endif
+                                            @if($visit->bmc)<div><strong>BMC:</strong> {{ $visit->bmc }}</div>@endif
+                                            @if($visit->obi)<div><strong>OBI:</strong> {{ $visit->obi }}</div>@endif
+                                            @if($visit->otros_examen)<div><strong>Otros:</strong> {{ $visit->otros_examen }}</div>@endif
                                         </div>
                                     </div>
-                                </div>
-                            @endif
+                                @endif
+                            </div>
+
+                            <div class="visit-col">
+                                @if($visit->tratamiento_oftalmologico || $visit->tratamientos_generales)
+                                    <div class="row-data">
+                                        <div class="label">Tratamiento:</div>
+                                        <div class="value">{{ trim(($visit->tratamiento_oftalmologico ?? '') . ($visit->tratamientos_generales ? "\n" . $visit->tratamientos_generales : '')) }}</div>
+                                    </div>
+                                @endif
+                                @if($visit->av_od_lejos || $visit->av_oi_lejos || $visit->av_od_cerca || $visit->av_oi_cerca)
+                                    <div style="margin-top: 3px;">
+                                        @if($visit->av_od_lejos)<div class="row-data"><div class="label">OD Lejos:</div><div class="value">{{ $visit->av_od_lejos }}</div></div>@endif
+                                        @if($visit->av_oi_lejos)<div class="row-data"><div class="label">OI Lejos:</div><div class="value">{{ $visit->av_oi_lejos }}</div></div>@endif
+                                        @if($visit->av_od_cerca)<div class="row-data"><div class="label">OD Cerca:</div><div class="value">{{ $visit->av_od_cerca }}</div></div>@endif
+                                        @if($visit->av_oi_cerca)<div class="row-data"><div class="label">OI Cerca:</div><div class="value">{{ $visit->av_oi_cerca }}</div></div>@endif
+                                    </div>
+                                @endif
+                            </div>
                         </div>
                     </div>
                 @elseif($item->type === 'surgery')
                     @php $surg = $item->data; @endphp
-                    <!-- Cirugía Mechada con Desplazamiento -->
                     <div class="surgery-print-item">
-                        <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 10.5pt; margin-bottom: 6px; border-bottom: 1px dashed #777; padding-bottom: 3px;">
-                            <div>CIRUGÍA OJO {{ $surg->eye }}: {{ $surg->surgery_date ? $surg->surgery_date->format('d-M-Y') : $surg->created_at->format('d-M-Y') }}</div>
-                            <div>Cirujano: {{ $surg->doctor->name ?? 'Staff' }}</div>
+                        <div>
+                            <strong>CIRUGÍA {{ $surg->surgery_date ? $surg->surgery_date->format('d-M-Y') : $surg->created_at->format('d-M-Y') }} [Ojo {{ $surg->eye }}]</strong>
+                            — Procedimiento: {{ $surg->notes }}
                         </div>
-                        <div style="font-size: 10pt; white-space: pre-line;">
-                            <strong>Procedimiento / Notas:</strong> {{ $surg->notes }}
-                        </div>
+                        <div style="white-space: nowrap;"><strong>Cirujano:</strong> {{ $surg->doctor->name ?? 'Staff' }}</div>
                     </div>
                 @endif
             @empty

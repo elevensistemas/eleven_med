@@ -563,23 +563,25 @@ body.theme-dark .sidebar-nav-container {
                         @endphp
 
                         @if($fichaTopTimeline->count() > 0)
-                            <div class="d-flex flex-column gap-3" id="fichaTopVisitsList">
+                            <div class="d-flex flex-column gap-2" id="fichaTopVisitsList">
                                 @foreach($fichaTopTimeline as $entry)
                                     @if($entry['type'] === 'surgery')
                                         @php $surg = $entry['item']; @endphp
-                                        <div class="card rounded-3 shadow-sm ficha-top-visit-card"
-                                             style="background: linear-gradient(90deg, #fff5f5 0%, #ffffff 100%); border: 2px solid {{ $surg->eye === 'OD' ? '#dc3545' : '#0d6efd' }} !important; border-left-width: 6px !important;">
-                                            <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                                    <span class="badge {{ $surg->eye === 'OD' ? 'bg-danger' : 'bg-primary' }} rounded-pill px-3 py-1 fw-bold">
-                                                        <i class="bi bi-bandaid-fill me-1"></i> CIRUGÍA OJO {{ $surg->eye }} — {{ $surg->surgery_date ? $surg->surgery_date->format('d/m/Y') : '-' }}
-                                                    </span>
-                                                    <span class="fw-bold text-dark" style="font-size: 0.9rem;">{{ $surg->notes }}</span>
-                                                </div>
-                                                @if($surg->doctor)
-                                                    <span class="small fw-semibold text-muted"><i class="bi bi-person-badge me-1"></i> Cirujano: Dr. {{ $surg->doctor->name }}</span>
-                                                @endif
+                                        <div class="rounded-3 shadow-sm ficha-top-visit-card py-1.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+                                             style="background: linear-gradient(90deg, #fff5f5 0%, #ffffff 100%); border: 1.5px solid {{ $surg->eye === 'OD' ? '#0d6efd' : '#198754' }}; border-left-width: 5px;">
+                                            <div class="d-flex align-items-center gap-2 flex-wrap" style="font-size: 0.85rem;">
+                                                <span class="fw-bold text-dark">
+                                                    <i class="bi bi-heart-pulse-fill text-danger me-1"></i>Cirugía: {{ $surg->surgery_date ? $surg->surgery_date->format('d-M-Y') : '-' }}
+                                                </span>
+                                                <span class="badge {{ $surg->eye === 'OD' ? 'bg-primary' : 'bg-success' }} rounded-pill px-2.5 py-0.5 fw-bold">
+                                                    Ojo {{ $surg->eye }}
+                                                </span>
+                                                <span class="text-secondary fw-bold ms-1">Procedimiento:</span>
+                                                <span class="fw-semibold text-dark">{{ $surg->notes }}</span>
                                             </div>
+                                            @if($surg->doctor)
+                                                <span class="small fw-semibold text-muted"><i class="bi bi-person-badge me-1"></i>Cirujano: {{ $surg->doctor->name }}</span>
+                                            @endif
                                         </div>
                                     @else
                                         @php
@@ -588,9 +590,9 @@ body.theme-dark .sidebar-nav-container {
                                             $seenLatestVisit = true;
                                         @endphp
                                         <div class="card border rounded-3 shadow-sm bg-white ficha-top-visit-card">
-                                            <div class="card-header bg-light border-bottom py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                            <div class="card-header bg-light border-bottom py-1.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                                                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                                                    <span class="badge {{ $isFirstVisitCard ? 'bg-primary' : 'bg-secondary' }} rounded-pill px-3 py-1">
+                                                    <span class="badge {{ $isFirstVisitCard ? 'bg-primary' : 'bg-secondary' }} rounded-pill px-2.5 py-1">
                                                         <i class="bi bi-calendar-check me-1"></i> {{ $vItem->created_at->format('d/m/Y - H:i') }}
                                                     </span>
                                                     <span class="small fw-bold text-dark"><i class="bi bi-person-badge text-primary me-1"></i> Dr. {{ $vItem->doctor->name ?? 'Staff' }}</span>
@@ -599,61 +601,56 @@ body.theme-dark .sidebar-nav-container {
                                                     @endif
                                                 </div>
                                                 <div class="d-flex align-items-center gap-2">
-                                                    <a href="{{ route('visits.edit', $vItem) }}" class="btn btn-sm btn-outline-primary rounded-pill px-3 py-0.5 fw-bold" style="font-size: 0.76rem;">
+                                                    <a href="{{ route('visits.edit', $vItem) }}" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0 fw-bold" style="font-size: 0.74rem;">
                                                         <i class="bi bi-pencil-square me-1"></i> {{ $vItem->is_open ? 'Continuar' : 'Modificar' }}
                                                     </a>
                                                     <form action="{{ route('visits.toggleStatus', $vItem) }}" method="POST" class="d-inline m-0">
                                                         @csrf
-                                                        <button type="submit" class="btn btn-sm btn-outline-{{ $vItem->is_open ? 'danger' : 'secondary' }} rounded-pill px-2 py-0.5" style="font-size: 0.75rem;" title="{{ $vItem->is_open ? 'Cerrar consulta' : 'Reabrir consulta' }}">
+                                                        <button type="submit" class="btn btn-sm btn-outline-{{ $vItem->is_open ? 'danger' : 'secondary' }} rounded-pill px-2 py-0" style="font-size: 0.74rem;" title="{{ $vItem->is_open ? 'Cerrar consulta' : 'Reabrir consulta' }}">
                                                             <i class="bi {{ $vItem->is_open ? 'bi-lock-fill' : 'bi-unlock-fill' }}"></i>
                                                         </button>
                                                     </form>
                                                 </div>
                                             </div>
-                                            <div class="card-body p-3 small">
-                                                <div class="row g-2">
-                                                    @if($vItem->motivo_consulta)
-                                                        <div class="col-md-6"><div class="p-2 rounded bg-light h-100"><strong class="text-primary d-block">Motivo:</strong><div class="text-dark" style="white-space: pre-line;">{{ $vItem->motivo_consulta }}</div></div></div>
-                                                    @endif
-                                                    @if($vItem->diagnostico)
-                                                        <div class="col-md-6"><div class="p-2 rounded bg-light h-100"><strong class="text-danger d-block">Diagnóstico:</strong><div class="text-dark fw-bold" style="white-space: pre-line;">{{ $vItem->diagnostico }}</div></div></div>
-                                                    @endif
-                                                    @if($vItem->av_od_lejos || $vItem->av_oi_lejos || $vItem->av_od_cerca || $vItem->av_oi_cerca)
-                                                        <div class="col-md-6">
-                                                            <div class="p-2 rounded border border-primary border-opacity-25 bg-primary bg-opacity-10 h-100">
-                                                                <strong class="text-primary d-block mb-1"><i class="bi bi-eyeglasses me-1"></i> Agudeza Visual / Anteojos:</strong>
-                                                                <div class="text-dark font-monospace" style="font-size: 0.82rem;">
-                                                                    <div><strong>Lejos:</strong> <span class="text-danger fw-bold">OD:</span> {{ $vItem->av_od_lejos ?: '-' }} | <span class="text-primary fw-bold">OI:</span> {{ $vItem->av_oi_lejos ?: '-' }}</div>
-                                                                    <div><strong>Cerca:</strong> <span class="text-danger fw-bold">OD:</span> {{ $vItem->av_od_cerca ?: '-' }} | <span class="text-primary fw-bold">OI:</span> {{ $vItem->av_oi_cerca ?: '-' }}</div>
-                                                                </div>
+                                            <div class="card-body py-2 px-3" style="font-size: 0.83rem; line-height: 1.32;">
+                                                <div class="row g-2 align-items-start">
+                                                    <!-- Columna Izquierda: Motivo, Diagnóstico y Examen Gral -->
+                                                    <div class="col-md-6">
+                                                        @if($vItem->motivo_consulta)
+                                                            <div class="mb-1"><strong class="text-dark">Motivo:</strong> <span class="text-secondary" style="white-space: pre-line;">{{ $vItem->motivo_consulta }}</span></div>
+                                                        @endif
+                                                        @if($vItem->diagnostico)
+                                                            <div class="mb-1"><strong class="text-danger">Diagnóstico:</strong> <span class="text-dark fw-semibold" style="white-space: pre-line;">{{ $vItem->diagnostico }}</span></div>
+                                                        @endif
+                                                        @if($vItem->antecedentes_oftalmologicos || $vItem->antecedentes_generales || $vItem->pio || $vItem->bmc || $vItem->obi || $vItem->otros_examen)
+                                                            <div class="pt-1 mt-1 border-top border-light">
+                                                                @if($vItem->antecedentes_oftalmologicos)<div><strong class="text-dark">Ant. Oftalm.:</strong> {{ $vItem->antecedentes_oftalmologicos }}</div>@endif
+                                                                @if($vItem->antecedentes_generales)<div><strong class="text-dark">Ant. Gral.:</strong> {{ $vItem->antecedentes_generales }}</div>@endif
+                                                                @if($vItem->pio)<div><strong class="text-dark">PIO:</strong> <span class="fw-bold">{{ $vItem->pio }}</span></div>@endif
+                                                                @if($vItem->bmc)<div><strong class="text-dark">BMC:</strong> {{ $vItem->bmc }}</div>@endif
+                                                                @if($vItem->obi)<div><strong class="text-dark">OBI:</strong> {{ $vItem->obi }}</div>@endif
+                                                                @if($vItem->otros_examen)<div><strong class="text-dark">Otros:</strong> <span style="white-space: pre-line;">{{ $vItem->otros_examen }}</span></div>@endif
                                                             </div>
-                                                        </div>
-                                                    @endif
-                                                    @if($vItem->pio || $vItem->bmc || $vItem->obi || $vItem->otros_examen)
-                                                        <div class="col-md-6">
-                                                            <div class="p-2 rounded border bg-white h-100">
-                                                                <strong class="text-secondary d-block mb-1"><i class="bi bi-activity me-1"></i> PIO / BMC / OBI:</strong>
-                                                                <div class="text-dark" style="font-size: 0.83rem;">
-                                                                    @if($vItem->pio) <span class="badge bg-warning bg-opacity-25 text-dark border border-warning me-1">PIO: {{ $vItem->pio }}</span> @endif
-                                                                    @if($vItem->bmc) <div><strong>BMC:</strong> {{ $vItem->bmc }}</div> @endif
-                                                                    @if($vItem->obi) <div><strong>OBI:</strong> {{ $vItem->obi }}</div> @endif
-                                                                    @if($vItem->otros_examen) <div><strong>Otros:</strong> {{ $vItem->otros_examen }}</div> @endif
-                                                                </div>
+                                                        @endif
+                                                    </div>
+
+                                                    <!-- Columna Derecha: Tratamiento arriba + Refracción / AV abajo -->
+                                                    <div class="col-md-6 border-start ps-md-3">
+                                                        @if($vItem->tratamiento_oftalmologico)
+                                                            <div class="mb-1"><strong class="text-success">Tratamiento:</strong> <span class="text-dark fw-semibold" style="white-space: pre-line;">{{ $vItem->tratamiento_oftalmologico }}</span></div>
+                                                        @endif
+                                                        @if($vItem->tratamientos_generales)
+                                                            <div class="mb-1"><strong class="text-dark">Trat. Gral.:</strong> <span style="white-space: pre-line;">{{ $vItem->tratamientos_generales }}</span></div>
+                                                        @endif
+                                                        @if($vItem->av_od_lejos || $vItem->av_oi_lejos || $vItem->av_od_cerca || $vItem->av_oi_cerca)
+                                                            <div class="font-monospace mt-1 pt-1 bg-light rounded px-2 py-1" style="font-size: 0.8rem;">
+                                                                @if($vItem->av_od_lejos)<div><strong class="text-dark">OD Lejos:</strong> {{ $vItem->av_od_lejos }}</div>@endif
+                                                                @if($vItem->av_oi_lejos)<div><strong class="text-dark">OI Lejos:</strong> {{ $vItem->av_oi_lejos }}</div>@endif
+                                                                @if($vItem->av_od_cerca)<div><strong class="text-dark">OD Cerca:</strong> {{ $vItem->av_od_cerca }}</div>@endif
+                                                                @if($vItem->av_oi_cerca)<div><strong class="text-dark">OI Cerca:</strong> {{ $vItem->av_oi_cerca }}</div>@endif
                                                             </div>
-                                                        </div>
-                                                    @endif
-                                                    @if($vItem->antecedentes_oftalmologicos || $vItem->tratamiento_oftalmologico || $vItem->antecedentes_generales || $vItem->tratamientos_generales)
-                                                        <div class="col-12">
-                                                            <div class="p-2 rounded bg-light border-start border-4 border-success">
-                                                                <div class="row g-2">
-                                                                    @if($vItem->antecedentes_oftalmologicos) <div class="col-md-6"><strong>Ant. Oftalmológicos:</strong> <span style="white-space: pre-line;">{{ $vItem->antecedentes_oftalmologicos }}</span></div> @endif
-                                                                    @if($vItem->tratamiento_oftalmologico) <div class="col-md-6"><strong class="text-success">Medicación / Trat. Oftalmológico:</strong> <span class="fw-semibold" style="white-space: pre-line;">{{ $vItem->tratamiento_oftalmologico }}</span></div> @endif
-                                                                    @if($vItem->antecedentes_generales) <div class="col-md-6"><strong>Ant. Generales:</strong> <span style="white-space: pre-line;">{{ $vItem->antecedentes_generales }}</span></div> @endif
-                                                                    @if($vItem->tratamientos_generales) <div class="col-md-6"><strong>Trat. Generales:</strong> <span style="white-space: pre-line;">{{ $vItem->tratamientos_generales }}</span></div> @endif
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    @endif
+                                                        @endif
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -1413,132 +1410,137 @@ body.theme-dark .sidebar-nav-container {
                 </div>
 
                 @if($timelineItems->count() > 0)
-                    <!-- UI Tipo Documento (Legacy style + Modern) -->
-                    <div class="bg-white rounded-4 shadow-sm p-4 p-md-5 mx-0" style="border: 1px solid rgba(0,0,0,0.05);">
-                        <!-- Cabecera de Documento -->
-                        <div class="row w-100 mb-5 pb-4" style="border-bottom: 2px solid rgba(0,0,0,0.05);">
-                            <div class="col-8">
-                                <h4 class="fw-bold text-dark mb-1 d-flex align-items-center"><i class="bi bi-suit-spade text-primary opacity-50 me-2 fs-3 d-none"></i>Paciente: {{ strtolower($patient->first_name . ' ' . $patient->last_name) }}</h4>
-                                <p class="text-muted mb-0 fw-bold fs-6">D.N.I.: {{ $patient->dni }}</p>
+                    <!-- UI Tipo Documento Compacto (Consultas agrupadas en 2 columnas + Cirugías en 1 renglón) -->
+                    <div class="bg-white rounded-4 shadow-sm p-3 mx-0" style="border: 1px solid rgba(0,0,0,0.06);">
+                        <!-- Cabecera Compacta de Documento -->
+                        <div class="row w-100 mb-3 pb-2 align-items-center" style="border-bottom: 1.5px solid rgba(0,0,0,0.06);">
+                            <div class="col-md-7">
+                                <h5 class="fw-bold text-dark mb-0 d-flex align-items-center flex-wrap gap-2">
+                                    <span>Paciente: {{ $patient->last_name }}, {{ $patient->first_name }}</span>
+                                    <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill" style="font-size: 0.78rem;">N° #{{ $patient->patient_number }}</span>
+                                    <span class="text-muted fw-semibold" style="font-size: 0.85rem;">D.N.I.: {{ $patient->dni }}</span>
+                                </h5>
                             </div>
-                            <div class="col-4 border-start ps-4">
+                            <div class="col-md-5 border-md-start ps-md-3 mt-2 mt-md-0">
                                 @if($patient->medical_notes)
-                                    <h6 class="fw-bold text-dark mb-1">Comentarios Médicos <span class="badge bg-warning bg-opacity-25 text-dark border border-warning" style="font-size:0.62rem;">Solo Consultorio</span></h6>
-                                    <p class="text-secondary small mb-0" style="white-space: pre-line; line-height: 1.4;">{{ $patient->medical_notes }}</p>
+                                    <div class="small mb-0">
+                                        <strong class="text-dark">Comentarios Médicos <span class="badge bg-warning bg-opacity-25 text-dark border border-warning" style="font-size:0.6rem;">Solo Consultorio</span>:</strong>
+                                        <span class="text-secondary" style="white-space: pre-line;">{{ $patient->medical_notes }}</span>
+                                    </div>
                                 @endif
                             </div>
                         </div>
 
-                        <!-- Contenedor Flex para ordenar -->
-                        <div id="visitasListContainer" class="d-flex flex-column gap-5">
+                        <!-- Contenedor Compacto para Consultas y Cirugías (menos espacio entre entradas) -->
+                        <div id="visitasListContainer" class="d-flex flex-column gap-2">
                             @foreach($timelineItems as $item)
                                 @if($item->type === 'visit')
                                     @php $visit = $item->data; @endphp
-                                    <div class="visit-item p-3 rounded-4 mb-4" style="{{ $visit->is_open ? 'background-color: rgba(25, 135, 84, 0.03); border-left: 5px solid #198754; border-top: 1px solid rgba(0,0,0,0.05); border-right: 1px solid rgba(0,0,0,0.05); border-bottom: 1px solid rgba(0,0,0,0.05);' : 'border-left: 1px solid rgba(0,0,0,0.05);' }}">
-                                        <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
-                                            <h6 class="fw-bold text-dark mb-0" style="font-size: 1.05rem;">
-                                                <i class="bi bi-record-circle {{ $visit->is_open ? 'text-success' : 'text-primary' }} me-2"></i> 
-                                                Visita: {{ $visit->created_at->format('d-M-Y') }}
-                                                @if($visit->is_open)
-                                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2 py-1 ms-2" style="font-size: 0.8rem;"><i class="bi bi-unlock-fill me-1"></i> Abierta</span>
-                                                @else
-                                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border rounded-pill px-2 py-1 ms-2" style="font-size: 0.8rem;"><i class="bi bi-lock-fill me-1"></i> Cerrada</span>
-                                                @endif
-                                            </h6>
+                                    <div class="visit-item py-2 px-3 rounded-3" style="{{ $visit->is_open ? 'background-color: rgba(25, 135, 84, 0.03); border: 1px solid rgba(25, 135, 84, 0.25); border-left: 4px solid #198754;' : 'background-color: #ffffff; border: 1px solid rgba(0,0,0,0.08); border-left: 4px solid #5e6ad2;' }}">
+                                        <!-- Encabezado compacto de la Visita en 1 línea -->
+                                        <div class="d-flex justify-content-between align-items-center pb-1.5 mb-1.5 border-bottom border-secondary border-opacity-10 flex-wrap gap-2">
                                             <div class="d-flex align-items-center gap-2">
-                                                <h6 class="text-secondary mb-0 fw-bold me-3" style="font-size: 1.05rem;">Médico: {{ $visit->doctor->name ?? 'Staff' }}</h6>
-                                                <a href="{{ route('visits.edit', $visit) }}" class="btn btn-sm btn-outline-primary rounded-pill fw-bold px-3 py-1 d-flex align-items-center gap-1" style="font-size: 0.8rem;">
+                                                <span class="fw-bold text-dark" style="font-size: 0.94rem;">
+                                                    <i class="bi bi-record-circle {{ $visit->is_open ? 'text-success' : 'text-primary' }} me-1"></i>
+                                                    Visita: {{ $visit->created_at->format('d-M-Y') }}
+                                                </span>
+                                                @if($visit->is_open)
+                                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2 py-0.5" style="font-size: 0.72rem;"><i class="bi bi-unlock-fill me-1"></i>Abierta</span>
+                                                @else
+                                                    <span class="badge bg-secondary bg-opacity-10 text-secondary border rounded-pill px-2 py-0.5" style="font-size: 0.72rem;"><i class="bi bi-lock-fill me-1"></i>Cerrada</span>
+                                                @endif
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="text-secondary fw-bold me-1" style="font-size: 0.88rem;">Médico: {{ $visit->doctor->name ?? 'Staff' }}</span>
+                                                <a href="{{ route('visits.edit', $visit) }}" class="btn btn-sm btn-outline-primary rounded-pill fw-bold px-2.5 py-0.5 d-flex align-items-center gap-1" style="font-size: 0.75rem;">
                                                     <i class="bi {{ $visit->is_open ? 'bi-pencil-fill' : 'bi-pencil-square' }}"></i> {{ $visit->is_open ? 'Continuar' : 'Modificar' }}
                                                 </a>
-                                                <form action="{{ route('visits.toggleStatus', $visit) }}" method="POST" class="d-inline">
+                                                <form action="{{ route('visits.toggleStatus', $visit) }}" method="POST" class="d-inline m-0">
                                                     @csrf
-                                                    <button type="submit" class="btn btn-sm btn-outline-{{ $visit->is_open ? 'success' : 'danger' }} rounded-pill fw-bold px-3 py-1 d-flex align-items-center gap-1" style="font-size: 0.8rem;" title="{{ $visit->is_open ? 'Cerrar consulta' : 'Reabrir consulta' }}">
+                                                    <button type="submit" class="btn btn-sm btn-outline-{{ $visit->is_open ? 'success' : 'danger' }} rounded-pill fw-bold px-2.5 py-0.5 d-flex align-items-center gap-1" style="font-size: 0.75rem;" title="{{ $visit->is_open ? 'Cerrar consulta' : 'Reabrir consulta' }}">
                                                         <i class="bi {{ $visit->is_open ? 'bi-unlock-fill' : 'bi-lock-fill' }}"></i> {{ $visit->is_open ? 'Cerrar' : 'Reabrir' }}
                                                     </button>
                                                 </form>
                                             </div>
                                         </div>
-                                        <hr class="my-3 border-secondary opacity-10" style="border-width: 2px;">
-                                        
-                                        <div class="px-2" style="font-size: 0.95rem;">
-                                            @if($visit->motivo_consulta)
-                                                <div class="row align-items-start mb-3">
-                                                    <div class="col-3 col-md-2 text-dark font-monospace fw-bold" style="letter-spacing:-0.5px;">Motivo:</div>
-                                                    <div class="col-9 col-md-10 text-secondary" style="white-space: pre-line; padding-top:2px;">{{ $visit->motivo_consulta }}</div>
-                                                </div>
-                                            @endif
 
-                                            @if($visit->diagnostico)
-                                                <div class="row align-items-start mb-3">
-                                                    <div class="col-3 col-md-2 text-dark font-monospace fw-bold" style="letter-spacing:-0.5px;">Diagnóstico:</div>
-                                                    <div class="col-9 col-md-10 text-secondary" style="white-space: pre-line; padding-top:2px;">{{ $visit->diagnostico }}</div>
-                                                </div>
-                                            @endif
-
-                                            @if($visit->tratamiento_oftalmologico || $visit->av_od_lejos || $visit->av_oi_lejos || $visit->av_od_cerca || $visit->av_oi_cerca)
-                                                <div class="row align-items-start mb-3">
-                                                    <div class="col-3 col-md-2 text-dark font-monospace fw-bold" style="letter-spacing:-0.5px;">Tratamiento:</div>
-                                                    <div class="col-9 col-md-10 text-secondary">
-                                                        @if($visit->tratamiento_oftalmologico)
-                                                            <div style="white-space: pre-line; margin-bottom: 1.5rem; padding-top:2px;">{{ $visit->tratamiento_oftalmologico }}</div>
-                                                        @endif
-                                                        
-                                                        @if($visit->av_od_lejos || $visit->av_oi_lejos || $visit->av_od_cerca || $visit->av_oi_cerca)
-                                                            <div class="row mt-3 mb-1 font-monospace">
-                                                                <div class="col-12 col-lg-8 offset-lg-4">
-                                                                    @if($visit->av_od_lejos)<div class="row mb-1"><div class="col-6 text-end text-dark fw-bold">OD Lejos:</div><div class="col-6">{{ $visit->av_od_lejos }}</div></div>@endif
-                                                                    @if($visit->av_oi_lejos)<div class="row mb-1"><div class="col-6 text-end text-dark fw-bold">OI Lejos:</div><div class="col-6">{{ $visit->av_oi_lejos }}</div></div>@endif
-                                                                    @if($visit->av_od_cerca)<div class="row mb-1"><div class="col-6 text-end text-dark fw-bold">OD Cerca:</div><div class="col-6">{{ $visit->av_od_cerca }}</div></div>@endif
-                                                                    @if($visit->av_oi_cerca)<div class="row mb-1"><div class="col-6 text-end text-dark fw-bold">OI Cerca:</div><div class="col-6">{{ $visit->av_oi_cerca }}</div></div>@endif
-                                                                </div>
-                                                            </div>
-                                                        @endif
+                                        <!-- Cuerpo Agrupado en 2 Columnas Compactas (Mitad de Altura, Cero Espacio Vacío) -->
+                                        <div class="row g-2 align-items-start" style="font-size: 0.88rem; line-height: 1.35;">
+                                            <!-- Columna Izquierda: Motivo + Diagnóstico + Examen Gral / PIO / BMC / OBI -->
+                                            <div class="col-md-6">
+                                                @if($visit->motivo_consulta)
+                                                    <div class="d-flex gap-2 mb-1">
+                                                        <span class="text-dark font-monospace fw-bold flex-shrink-0" style="min-width: 92px;">Motivo:</span>
+                                                        <span class="text-secondary" style="white-space: pre-line;">{{ $visit->motivo_consulta }}</span>
                                                     </div>
-                                                </div>
-                                            @endif
+                                                @endif
 
-                                            @if($visit->pio || $visit->bmc || $visit->obi || $visit->otros_examen || $visit->antecedentes_oftalmologicos)
-                                                <div class="row align-items-start mb-2 mt-4 pt-3 border-top border-light">
-                                                    <div class="col-3 col-md-2 text-dark font-monospace fw-bold" style="letter-spacing:-0.5px;">Examen Gral:</div>
-                                                    <div class="col-9 col-md-10 text-secondary" style="padding-top:2px;">
-                                                        @if($visit->antecedentes_oftalmologicos)<p class="mb-1"><span class="fw-bold text-dark">Ant. Oftalm.:</span> {{ $visit->antecedentes_oftalmologicos }}</p>@endif
-                                                        @if($visit->pio)<p class="mb-1"><span class="fw-bold text-dark">PIO:</span> {{ $visit->pio }}</p>@endif
-                                                        @if($visit->bmc)<p class="mb-1"><span class="fw-bold text-dark">BMC:</span> {{ $visit->bmc }}</p>@endif
-                                                        @if($visit->obi)<p class="mb-1"><span class="fw-bold text-dark">OBI:</span> {{ $visit->obi }}</p>@endif
-                                                        @if($visit->otros_examen)<p class="mb-1"><span class="fw-bold text-dark">Otros:</span> <span style="white-space: pre-line;">{{ $visit->otros_examen }}</span></p>@endif
+                                                @if($visit->diagnostico)
+                                                    <div class="d-flex gap-2 mb-1">
+                                                        <span class="text-dark font-monospace fw-bold flex-shrink-0" style="min-width: 92px;">Diagnóstico:</span>
+                                                        <span class="text-dark fw-semibold" style="white-space: pre-line;">{{ $visit->diagnostico }}</span>
                                                     </div>
-                                                </div>
-                                            @endif
+                                                @endif
+
+                                                @if($visit->pio || $visit->bmc || $visit->obi || $visit->otros_examen || $visit->antecedentes_oftalmologicos || $visit->antecedentes_generales)
+                                                    <div class="d-flex gap-2 mt-1">
+                                                        <span class="text-dark font-monospace fw-bold flex-shrink-0" style="min-width: 92px;">Examen Gral:</span>
+                                                        <div class="text-secondary">
+                                                            @if($visit->antecedentes_oftalmologicos)<div><strong class="text-dark">Ant. Oftalm.:</strong> {{ $visit->antecedentes_oftalmologicos }}</div>@endif
+                                                            @if($visit->antecedentes_generales)<div><strong class="text-dark">Ant. Gral.:</strong> {{ $visit->antecedentes_generales }}</div>@endif
+                                                            @if($visit->pio)<div><strong class="text-dark">PIO:</strong> {{ $visit->pio }}</div>@endif
+                                                            @if($visit->bmc)<div><strong class="text-dark">BMC:</strong> {{ $visit->bmc }}</div>@endif
+                                                            @if($visit->obi)<div><strong class="text-dark">OBI:</strong> {{ $visit->obi }}</div>@endif
+                                                            @if($visit->otros_examen)<div><strong class="text-dark">Otros:</strong> <span style="white-space: pre-line;">{{ $visit->otros_examen }}</span></div>@endif
+                                                        </div>
+                                                    </div>
+                                                @endif
+                                            </div>
+
+                                            <!-- Columna Derecha: Tratamiento arriba + OD/OI Lejos y Cerca justo debajo -->
+                                            <div class="col-md-6 ps-md-3" style="border-left: 1px dashed rgba(0,0,0,0.08);">
+                                                @if($visit->tratamiento_oftalmologico || $visit->tratamientos_generales)
+                                                    <div class="d-flex gap-2 mb-1.5">
+                                                        <span class="text-dark font-monospace fw-bold flex-shrink-0" style="min-width: 95px;">Tratamiento:</span>
+                                                        <div class="text-secondary" style="white-space: pre-line;">{{ trim(($visit->tratamiento_oftalmologico ?? '') . ($visit->tratamientos_generales ? "\n" . $visit->tratamientos_generales : '')) }}</div>
+                                                    </div>
+                                                @endif
+
+                                                @if($visit->av_od_lejos || $visit->av_oi_lejos || $visit->av_od_cerca || $visit->av_oi_cerca)
+                                                    <div class="font-monospace bg-light rounded-2 py-1 px-2.5" style="font-size: 0.84rem; line-height: 1.3;">
+                                                        @if($visit->av_od_lejos)<div class="d-flex gap-2"><span class="text-dark fw-bold" style="min-width: 82px;">OD Lejos:</span><span class="text-secondary">{{ $visit->av_od_lejos }}</span></div>@endif
+                                                        @if($visit->av_oi_lejos)<div class="d-flex gap-2"><span class="text-dark fw-bold" style="min-width: 82px;">OI Lejos:</span><span class="text-secondary">{{ $visit->av_oi_lejos }}</span></div>@endif
+                                                        @if($visit->av_od_cerca)<div class="d-flex gap-2"><span class="text-dark fw-bold" style="min-width: 82px;">OD Cerca:</span><span class="text-secondary">{{ $visit->av_od_cerca }}</span></div>@endif
+                                                        @if($visit->av_oi_cerca)<div class="d-flex gap-2"><span class="text-dark fw-bold" style="min-width: 82px;">OI Cerca:</span><span class="text-secondary">{{ $visit->av_oi_cerca }}</span></div>@endif
+                                                    </div>
+                                                @endif
+                                            </div>
                                         </div>
                                     </div>
                                 @elseif($item->type === 'surgery')
                                     @php $surg = $item->data; @endphp
-                                    <!-- Cirugía Mechada con Desplazamiento -->
-                                    <div class="surgery-timeline-item p-3 rounded-4 mb-4" style="margin-left: 2.75rem; background-color: #fafbfc; border-left: 5px solid {{ $surg->eye == 'OD' ? '#0d6efd' : ($surg->eye == 'OI' ? '#198754' : '#6f42c1') }}; border-top: 1px solid rgba(0,0,0,0.06); border-right: 1px solid rgba(0,0,0,0.06); border-bottom: 1px solid rgba(0,0,0,0.06); box-shadow: 0 2px 6px rgba(0,0,0,0.02);">
-                                        <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
-                                            <h6 class="fw-bold text-dark mb-0" style="font-size: 1.05rem;">
-                                                <i class="bi bi-heart-pulse-fill text-danger me-2"></i>
+                                    <!-- Cirugía en UN SOLO RENGLÓN compacto (Fecha + Ojo + Procedimiento + Cirujano + Borrar) -->
+                                    <div class="surgery-timeline-item py-1.5 px-3 rounded-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+                                         style="margin-left: 1.5rem; background-color: #fafbfc; border: 1px solid rgba(0,0,0,0.07); border-left: 4px solid {{ $surg->eye == 'OD' ? '#0d6efd' : ($surg->eye == 'OI' ? '#198754' : '#6f42c1') }};">
+                                        <div class="d-flex align-items-center flex-wrap gap-2" style="font-size: 0.9rem;">
+                                            <span class="fw-bold text-dark text-nowrap">
+                                                <i class="bi bi-heart-pulse-fill text-danger me-1"></i>
                                                 Cirugía: {{ $surg->surgery_date ? $surg->surgery_date->format('d-M-Y') : $surg->created_at->format('d-M-Y') }}
-                                                <span class="badge {{ $surg->eye == 'OD' ? 'bg-primary' : ($surg->eye == 'OI' ? 'bg-success' : 'bg-secondary') }} rounded-pill px-3 py-1 ms-2" style="font-size: 0.8rem;">
-                                                    Ojo {{ $surg->eye }}
-                                                </span>
-                                            </h6>
-                                            <div class="d-flex align-items-center gap-2">
-                                                <h6 class="text-secondary mb-0 fw-bold me-3" style="font-size: 1.05rem;">Cirujano: {{ $surg->doctor->name ?? 'Staff' }}</h6>
-                                                <form action="{{ route('surgeries.destroy', $surg) }}" method="POST" class="d-inline m-0">
-                                                    @csrf @method('DELETE')
-                                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill fw-bold px-3 py-1 d-flex align-items-center gap-1" style="font-size: 0.8rem;" onclick="return confirm('¿ELIMINAR este registro quirúrgico de la historia clínica?');" title="Borrar Cirugía">
-                                                        <i class="bi bi-trash"></i> Borrar
-                                                    </button>
-                                                </form>
-                                            </div>
+                                            </span>
+                                            <span class="badge {{ $surg->eye == 'OD' ? 'bg-primary' : ($surg->eye == 'OI' ? 'bg-success' : 'bg-secondary') }} rounded-pill px-2.5 py-0.5" style="font-size: 0.76rem;">
+                                                Ojo {{ $surg->eye }}
+                                            </span>
+                                            <span class="text-dark font-monospace fw-bold ms-1" style="font-size: 0.85rem;">Procedimiento:</span>
+                                            <span class="text-dark fw-semibold">{{ $surg->notes }}</span>
                                         </div>
-                                        <hr class="my-3 border-secondary opacity-10" style="border-width: 2px;">
-                                        <div class="px-2" style="font-size: 0.95rem;">
-                                            <div class="row align-items-start">
-                                                <div class="col-3 col-md-2 text-dark font-monospace fw-bold" style="letter-spacing:-0.5px;">Procedimiento:</div>
-                                                <div class="col-9 col-md-10 text-secondary" style="white-space: pre-line; padding-top:2px;">{{ $surg->notes }}</div>
-                                            </div>
+                                        <div class="d-flex align-items-center gap-2 ms-auto">
+                                            <span class="text-secondary fw-bold" style="font-size: 0.85rem;">Cirujano: {{ $surg->doctor->name ?? 'Staff' }}</span>
+                                            <form action="{{ route('surgeries.destroy', $surg) }}" method="POST" class="d-inline m-0">
+                                                @csrf @method('DELETE')
+                                                <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill fw-bold px-2.5 py-0.5 d-flex align-items-center gap-1" style="font-size: 0.74rem;" onclick="return confirm('¿ELIMINAR este registro quirúrgico de la historia clínica?');" title="Borrar Cirugía">
+                                                    <i class="bi bi-trash"></i> Borrar
+                                                </button>
+                                            </form>
                                         </div>
                                     </div>
                                 @endif

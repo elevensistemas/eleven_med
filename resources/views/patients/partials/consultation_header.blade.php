@@ -178,34 +178,36 @@
         <div class="card-body p-3" style="max-height: 30vh; min-height: 195px; overflow-y: auto; resize: vertical;" id="ojitoScrollViewport">
             {{-- Línea de Tiempo Unificada y Scrolleable (Consultas + Cirugías Intercaladas en Orden Cronológico) --}}
             @if($ojitoTimeline->count() > 0)
-                <div class="d-flex flex-column gap-3" id="ojitoVisitsList">
+                <div class="d-flex flex-column gap-2" id="ojitoVisitsList">
                     @foreach($ojitoTimeline as $entry)
                         @if($entry['type'] === 'surgery')
                             @php $surg = $entry['item']; @endphp
-                            <div class="card rounded-3 shadow-sm ojito-visit-card"
+                            <div class="rounded-3 shadow-sm ojito-visit-card py-1.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
                                  data-timestamp="{{ $entry['timestamp'] }}"
-                                 style="background: linear-gradient(90deg, #fff5f5 0%, #ffffff 100%); border: 2px solid {{ $surg->eye === 'OD' ? '#dc3545' : '#0d6efd' }} !important; border-left-width: 6px !important;">
-                                <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                                    <div class="d-flex align-items-center gap-2 flex-wrap">
-                                        <span class="badge {{ $surg->eye === 'OD' ? 'bg-danger' : 'bg-primary' }} rounded-pill px-3 py-1 fw-bold">
-                                            <i class="bi bi-bandaid-fill me-1"></i> CIRUGÍA OJO {{ $surg->eye }} — {{ $surg->surgery_date ? $surg->surgery_date->format('d/m/Y') : '-' }}
-                                        </span>
-                                        <span class="fw-bold text-dark" style="font-size: 0.9rem;">{{ $surg->notes }}</span>
-                                    </div>
-                                    @if($surg->doctor)
-                                        <span class="small fw-semibold text-muted">
-                                            <i class="bi bi-person-badge me-1"></i> Cirujano: Dr. {{ $surg->doctor->name }}
-                                        </span>
-                                    @endif
+                                 style="background: linear-gradient(90deg, #fff5f5 0%, #ffffff 100%); border: 1.5px solid {{ $surg->eye === 'OD' ? '#0d6efd' : '#198754' }} !important; border-left-width: 5px !important;">
+                                <div class="d-flex align-items-center gap-2 flex-wrap" style="font-size: 0.85rem;">
+                                    <span class="fw-bold text-dark">
+                                        <i class="bi bi-heart-pulse-fill text-danger me-1"></i>Cirugía: {{ $surg->surgery_date ? $surg->surgery_date->format('d-M-Y') : '-' }}
+                                    </span>
+                                    <span class="badge {{ $surg->eye === 'OD' ? 'bg-primary' : 'bg-success' }} rounded-pill px-2.5 py-0.5 fw-bold">
+                                        Ojo {{ $surg->eye }}
+                                    </span>
+                                    <span class="text-secondary fw-bold ms-1">Procedimiento:</span>
+                                    <span class="fw-semibold text-dark">{{ $surg->notes }}</span>
                                 </div>
+                                @if($surg->doctor)
+                                    <span class="small fw-semibold text-muted">
+                                        <i class="bi bi-person-badge me-1"></i> Cirujano: {{ $surg->doctor->name }}
+                                    </span>
+                                @endif
                             </div>
                         @else
                             @php $pv = $entry['item']; @endphp
                             <div class="card border rounded-3 shadow-sm bg-white ojito-visit-card"
                                  data-timestamp="{{ $entry['timestamp'] }}">
-                                <div class="card-header bg-light bg-opacity-75 border-bottom py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                <div class="card-header bg-light bg-opacity-75 border-bottom py-1.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
                                     <div class="d-flex align-items-center gap-2 flex-wrap">
-                                        <span class="badge {{ $entry['is_latest_visit'] ? 'bg-primary' : 'bg-secondary' }} rounded-pill px-3 py-1">
+                                        <span class="badge {{ $entry['is_latest_visit'] ? 'bg-primary' : 'bg-secondary' }} rounded-pill px-2.5 py-0.5">
                                             <i class="bi bi-calendar-check me-1"></i> {{ $pv->created_at ? $pv->created_at->format('d/m/Y H:i') : '-' }}
                                         </span>
                                         @if($entry['is_latest_visit'])
@@ -217,86 +219,60 @@
                                     </div>
                                     <div class="d-flex align-items-center gap-2">
                                         <button type="button"
-                                                class="btn btn-sm btn-white bg-white border rounded-pill px-3 py-0.5 text-primary fw-bold shadow-sm"
-                                                style="font-size: 0.76rem;"
+                                                class="btn btn-sm btn-white bg-white border rounded-pill px-2.5 py-0 text-primary fw-bold shadow-sm"
+                                                style="font-size: 0.74rem;"
                                                 data-ant-oft="{{ e($pv->antecedentes_oftalmologicos ?? '') }}"
                                                 data-trat-oft="{{ e($pv->tratamiento_oftalmologico ?? '') }}"
                                                 data-ant-gen="{{ e($pv->antecedentes_generales ?? '') }}"
                                                 data-trat-gen="{{ e($pv->tratamientos_generales ?? '') }}"
                                                 onclick="copyVisitFromOjitoBtn(this)">
-                                            <i class="bi bi-clipboard-plus text-success me-1"></i> Copiar antecedentes/medicación a consulta actual
+                                            <i class="bi bi-clipboard-plus text-success me-1"></i> Copiar antecedentes/trat.
                                         </button>
-                                        <a href="{{ route('visits.edit', $pv) }}" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0.5" style="font-size: 0.75rem;" title="Editar esta consulta anterior">
+                                        <a href="{{ route('visits.edit', $pv) }}" class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0" style="font-size: 0.74rem;" title="Editar esta consulta anterior">
                                             <i class="bi bi-pencil-square"></i> Modificar
                                         </a>
                                     </div>
                                 </div>
 
-                                <div class="card-body p-3 small">
-                                    <div class="row g-2">
-                                        @if($pv->motivo_consulta)
-                                            <div class="col-md-6">
-                                                <div class="p-2 rounded bg-light h-100">
-                                                    <strong class="text-primary d-block">Motivo:</strong>
-                                                    <div class="text-dark" style="white-space: pre-line;">{{ $pv->motivo_consulta }}</div>
+                                <div class="card-body py-2 px-3" style="font-size: 0.83rem; line-height: 1.32;">
+                                    <div class="row g-2 align-items-start">
+                                        <!-- Columna Izquierda: Motivo + Diagnóstico + Examen Gral / PIO / BMC / OBI -->
+                                        <div class="col-md-6">
+                                            @if($pv->motivo_consulta)
+                                                <div class="mb-1"><strong class="text-dark">Motivo:</strong> <span class="text-secondary" style="white-space: pre-line;">{{ $pv->motivo_consulta }}</span></div>
+                                            @endif
+                                            @if($pv->diagnostico)
+                                                <div class="mb-1"><strong class="text-danger">Diagnóstico:</strong> <span class="text-dark fw-semibold" style="white-space: pre-line;">{{ $pv->diagnostico }}</span></div>
+                                            @endif
+                                            @if($pv->antecedentes_oftalmologicos || $pv->antecedentes_generales || $pv->pio || $pv->bmc || $pv->obi || $pv->otros_examen)
+                                                <div class="pt-1 mt-1 border-top border-light">
+                                                    @if($pv->antecedentes_oftalmologicos)<div><strong class="text-dark">Ant. Oftalm.:</strong> {{ $pv->antecedentes_oftalmologicos }}</div>@endif
+                                                    @if($pv->antecedentes_generales)<div><strong class="text-dark">Ant. Gral.:</strong> {{ $pv->antecedentes_generales }}</div>@endif
+                                                    @if($pv->pio)<div><strong class="text-dark">PIO:</strong> <span class="fw-bold">{{ $pv->pio }}</span></div>@endif
+                                                    @if($pv->bmc)<div><strong class="text-dark">BMC:</strong> {{ $pv->bmc }}</div>@endif
+                                                    @if($pv->obi)<div><strong class="text-dark">OBI:</strong> {{ $pv->obi }}</div>@endif
+                                                    @if($pv->otros_examen)<div><strong class="text-dark">Otros:</strong> <span style="white-space: pre-line;">{{ $pv->otros_examen }}</span></div>@endif
                                                 </div>
-                                            </div>
-                                        @endif
-                                        @if($pv->diagnostico)
-                                            <div class="col-md-6">
-                                                <div class="p-2 rounded bg-light h-100">
-                                                    <strong class="text-danger d-block">Diagnóstico:</strong>
-                                                    <div class="text-dark fw-bold" style="white-space: pre-line;">{{ $pv->diagnostico }}</div>
-                                                </div>
-                                            </div>
-                                        @endif
+                                            @endif
+                                        </div>
 
-                                        @if($pv->av_od_lejos || $pv->av_oi_lejos || $pv->av_od_cerca || $pv->av_oi_cerca)
-                                            <div class="col-md-6">
-                                                <div class="p-2 rounded border border-primary border-opacity-25 bg-primary bg-opacity-10 h-100">
-                                                    <strong class="text-primary d-block mb-1"><i class="bi bi-eyeglasses me-1"></i> Agudeza Visual / Anteojos:</strong>
-                                                    <div class="text-dark font-monospace" style="font-size: 0.82rem;">
-                                                        <div><strong>Lejos:</strong> <span class="text-danger fw-bold">OD:</span> {{ $pv->av_od_lejos ?: '-' }} &nbsp;|&nbsp; <span class="text-primary fw-bold">OI:</span> {{ $pv->av_oi_lejos ?: '-' }}</div>
-                                                        <div><strong>Cerca:</strong> <span class="text-danger fw-bold">OD:</span> {{ $pv->av_od_cerca ?: '-' }} &nbsp;|&nbsp; <span class="text-primary fw-bold">OI:</span> {{ $pv->av_oi_cerca ?: '-' }}</div>
-                                                    </div>
+                                        <!-- Columna Derecha: Tratamiento arriba + Refracción / AV abajo -->
+                                        <div class="col-md-6 border-start ps-md-3">
+                                            @if($pv->tratamiento_oftalmologico)
+                                                <div class="mb-1"><strong class="text-success">Tratamiento:</strong> <span class="text-dark fw-semibold" style="white-space: pre-line;">{{ $pv->tratamiento_oftalmologico }}</span></div>
+                                            @endif
+                                            @if($pv->tratamientos_generales)
+                                                <div class="mb-1"><strong class="text-dark">Trat. Gral.:</strong> <span style="white-space: pre-line;">{{ $pv->tratamientos_generales }}</span></div>
+                                            @endif
+                                            @if($pv->av_od_lejos || $pv->av_oi_lejos || $pv->av_od_cerca || $pv->av_oi_cerca)
+                                                <div class="font-monospace mt-1 pt-1 bg-light rounded px-2 py-1" style="font-size: 0.8rem;">
+                                                    @if($pv->av_od_lejos)<div><strong class="text-dark">OD Lejos:</strong> {{ $pv->av_od_lejos }}</div>@endif
+                                                    @if($pv->av_oi_lejos)<div><strong class="text-dark">OI Lejos:</strong> {{ $pv->av_oi_lejos }}</div>@endif
+                                                    @if($pv->av_od_cerca)<div><strong class="text-dark">OD Cerca:</strong> {{ $pv->av_od_cerca }}</div>@endif
+                                                    @if($pv->av_oi_cerca)<div><strong class="text-dark">OI Cerca:</strong> {{ $pv->av_oi_cerca }}</div>@endif
                                                 </div>
-                                            </div>
-                                        @endif
-
-                                        @if($pv->pio || $pv->bmc || $pv->obi || $pv->otros_examen)
-                                            <div class="col-md-6">
-                                                <div class="p-2 rounded border bg-white h-100">
-                                                    <strong class="text-secondary d-block mb-1"><i class="bi bi-activity me-1"></i> Examen Oftalmológico (PIO / BMC / OBI):</strong>
-                                                    <div class="text-dark" style="font-size: 0.83rem;">
-                                                        @if($pv->pio) <span class="badge bg-warning bg-opacity-25 text-dark border border-warning me-1">PIO: {{ $pv->pio }}</span> @endif
-                                                        @if($pv->bmc) <div><strong>BMC:</strong> {{ $pv->bmc }}</div> @endif
-                                                        @if($pv->obi) <div><strong>OBI:</strong> {{ $pv->obi }}</div> @endif
-                                                        @if($pv->otros_examen) <div><strong>Otros:</strong> {{ $pv->otros_examen }}</div> @endif
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        @endif
-
-                                        @if($pv->antecedentes_oftalmologicos || $pv->tratamiento_oftalmologico || $pv->antecedentes_generales || $pv->tratamientos_generales)
-                                            <div class="col-12">
-                                                <div class="p-2 rounded bg-light border-start border-4 border-success">
-                                                    <div class="row g-2">
-                                                        @if($pv->antecedentes_oftalmologicos)
-                                                            <div class="col-md-6"><strong>Ant. Oftalmológicos:</strong> <span style="white-space: pre-line;">{{ $pv->antecedentes_oftalmologicos }}</span></div>
-                                                        @endif
-                                                        @if($pv->tratamiento_oftalmologico)
-                                                            <div class="col-md-6"><strong class="text-success">Medicación / Trat. Oftalmológico:</strong> <span class="fw-semibold text-dark" style="white-space: pre-line;">{{ $pv->tratamiento_oftalmologico }}</span></div>
-                                                        @endif
-                                                        @if($pv->antecedentes_generales)
-                                                            <div class="col-md-6"><strong>Ant. Generales:</strong> <span style="white-space: pre-line;">{{ $pv->antecedentes_generales }}</span></div>
-                                                        @endif
-                                                        @if($pv->tratamientos_generales)
-                                                            <div class="col-md-6"><strong>Trat. Generales:</strong> <span style="white-space: pre-line;">{{ $pv->tratamientos_generales }}</span></div>
-                                                        @endif
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        @endif
+                                            @endif
+                                        </div>
                                     </div>
                                 </div>
                             </div>
