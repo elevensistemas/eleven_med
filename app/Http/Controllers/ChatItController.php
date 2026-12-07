@@ -47,20 +47,25 @@ class ChatItController extends Controller
         }
 
         try {
-            $response = Http::withToken($apiKey)
-                ->timeout(25)
-                ->attach('file', file_get_contents($file->getRealPath()), $origName)
-                ->post('https://api.groq.com/openai/v1/audio/transcriptions', [
-                    'model'            => 'whisper-large-v3-turbo',
-                    'language'         => 'es',
-                    'response_format'  => 'json',
-                    'temperature'      => '0',
-                    'prompt'           => 'Consultorio oftalmológico Cortalezzi Visión. Pacientes, cirugías, noviembre, facoemulsificación, catarata, Avastin, Eylea, vitrectomía, glaucoma, OSDE, PAMI, PIO, BMC, OBI, ojo derecho OD, ojo izquierdo OI.',
-                ]);
+            foreach (['whisper-large-v3-turbo', 'whisper-large-v3'] as $wModel) {
+                $response = Http::withToken($apiKey)
+                    ->timeout(25)
+                    ->attach('file', file_get_contents($file->getRealPath()), $origName)
+                    ->post('https://api.groq.com/openai/v1/audio/transcriptions', [
+                        'model'            => $wModel,
+                        'language'         => 'es',
+                        'response_format'  => 'json',
+                        'temperature'      => '0',
+                        'prompt'           => 'Consultorio oftalmológico Cortalezzi Visión. Pacientes, cirugías, noviembre, facoemulsificación, catarata, Avastin, Eylea, vitrectomía, glaucoma, OSDE, PAMI, PIO, BMC, OBI, ojo derecho OD, ojo izquierdo OI.',
+                    ]);
 
-            if ($response->successful()) {
-                $text = trim((string)($response->json('text') ?? ''));
-                return response()->json(['success' => true, 'text' => $text]);
+                if ($response->successful()) {
+                    $text = trim((string)($response->json('text') ?? ''));
+                    return response()->json(['success' => true, 'text' => $text]);
+                }
+                if ($response->status() !== 404) {
+                    break;
+                }
             }
 
             return response()->json([
@@ -75,24 +80,25 @@ class ChatItController extends Controller
 
     /**
      * Ejecuta una petición a Groq Chat Completions con:
-     * 1) Fallback automático multi-modelo ante errores 429 (cuota por minuto) o 503.
-     * 2) Recuperación automática ante `tool_use_failed` parseando `failed_generation` o reintentando sin tools.
+     * 1) Modelo primario activo 2026 (`openai/gpt-oss-120b`) + fallback (`openai/gpt-oss-20b`, Llama 4) ante 429/503.
+     * 2) Recuperación automática ante cualquier HTTP 400 con tools (`tool_use_failed` / argumentos nulos).
      */
     protected function callGroqWithFallback(string $apiKey, array $basePayload, bool $allowToolRecovery = true): array
     {
         $url = 'https://api.groq.com/openai/v1/chat/completions';
-        $configured = config('services.groq.model') ?: env('GROQ_MODEL', 'llama-3.3-70b-versatile');
+        $configured = config('services.groq.model') ?: env('GROQ_MODEL', 'openai/gpt-oss-120b');
         $models = array_values(array_unique([
-            'llama-3.3-70b-versatile',
             $configured,
             'openai/gpt-oss-120b',
-            'llama-3.1-8b-instant',
+            'openai/gpt-oss-20b',
+            'meta-llama/llama-4-scout-17b-16e-instruct',
+            'meta-llama/llama-4-maverick-17b-128e-instruct',
         ]));
 
-        $lastStatus = 500;
-        $lastBody = '';
+        $primaryStatus = 500;
+        $primaryBody = '';
 
-        foreach ($models as $modelName) {
+        foreach ($models as $mIdx => $modelName) {
             $payload = $basePayload;
             $payload['model'] = $modelName;
 
@@ -101,51 +107,62 @@ class ChatItController extends Controller
                 return ['ok' => true, 'data' => $resp->json(), 'model' => $modelName];
             }
 
-            $lastStatus = $resp->status();
-            $lastBody = $resp->body();
-            $errJson = $resp->json() ?: [];
-            $errCode = $errJson['error']['code'] ?? '';
+            $st = $resp->status();
+            $bd = $resp->body();
+            if ($mIdx === 0 || $st !== 404) {
+                $primaryStatus = $st;
+                $primaryBody = $bd;
+            }
 
-            // Recuperación automática si el LLM generó argumentos nulos o mal tipados en tool_use_failed
-            if ($allowToolRecovery && $lastStatus === 400 && $errCode === 'tool_use_failed') {
+            // Si el modelo no existe (404), pasar inmediatamente al siguiente sin pisar el estado real
+            if ($st === 404) {
+                continue;
+            }
+
+            $errJson = $resp->json() ?: [];
+
+            // Recuperación automática ante cualquier HTTP 400 cuando había tools adjuntas
+            if ($allowToolRecovery && $st === 400 && isset($payload['tools'])) {
                 $failedGen = trim((string)($errJson['error']['failed_generation'] ?? ''));
                 if ($failedGen !== '') {
-                    // Intentar extraer {"name": "...", "arguments": {...}}
-                    $parsedTool = null;
-                    if (preg_match('/\{[\s\S]*\}/', $failedGen, $jm)) {
-                        $cand = json_decode($jm[0], true);
-                        if (is_array($cand) && !empty($cand['name'])) {
-                            $parsedTool = $cand;
+                    // Detectar nombre de herramienta llamada aunque el JSON tenga null o formato parcial
+                    foreach (['get_clinic_statistics', 'lookup_patient_history', 'check_doctor_agenda', 'check_waiting_room', 'create_patient_visit', 'schedule_patient_appointment', 'memorize_information'] as $knownTool) {
+                        if (str_contains($failedGen, $knownTool)) {
+                            $extractedArgs = [];
+                            if (preg_match('/"arguments"\s*:\s*(\{[\s\S]*?\})\s*\}?\s*$/', $failedGen, $am)) {
+                                $dec = json_decode($am[1], true);
+                                if (is_array($dec)) $extractedArgs = $dec;
+                            } elseif (preg_match('/\{[\s\S]*\}/', $failedGen, $jm)) {
+                                $dec = json_decode($jm[0], true);
+                                if (is_array($dec)) {
+                                    $extractedArgs = isset($dec['arguments']) && is_array($dec['arguments']) ? $dec['arguments'] : $dec;
+                                }
+                            }
+                            return [
+                                'ok' => true,
+                                'model' => $modelName,
+                                'data' => [
+                                    'choices' => [[
+                                        'message' => [
+                                            'role' => 'assistant',
+                                            'content' => null,
+                                            'tool_calls' => [[
+                                                'id' => 'call_rec_' . uniqid(),
+                                                'type' => 'function',
+                                                'function' => [
+                                                    'name' => $knownTool,
+                                                    'arguments' => json_encode($extractedArgs),
+                                                ],
+                                            ]],
+                                        ],
+                                    ]],
+                                ],
+                            ];
                         }
-                    }
-                    if ($parsedTool) {
-                        $argsStr = is_array($parsedTool['arguments'] ?? null)
-                            ? json_encode($parsedTool['arguments'])
-                            : (is_string($parsedTool['arguments'] ?? null) ? $parsedTool['arguments'] : '{}');
-                        return [
-                            'ok' => true,
-                            'model' => $modelName,
-                            'data' => [
-                                'choices' => [[
-                                    'message' => [
-                                        'role' => 'assistant',
-                                        'content' => null,
-                                        'tool_calls' => [[
-                                            'id' => 'call_recovered_' . uniqid(),
-                                            'type' => 'function',
-                                            'function' => [
-                                                'name' => $parsedTool['name'],
-                                                'arguments' => $argsStr,
-                                            ],
-                                        ]],
-                                    ],
-                                ]],
-                            ],
-                        ];
                     }
                 }
 
-                // Si no se pudo parsear failed_generation, reintentar limpio sin tools usando el resumen en vivo del sistema
+                // Si fue otro 400 de esquema de tools, ejecutar get_clinic_statistics preventivamente o responder sin tools
                 $noToolPayload = $payload;
                 unset($noToolPayload['tools'], $noToolPayload['tool_choice']);
                 $retryResp = Http::withToken($apiKey)->timeout(25)->post($url, $noToolPayload);
@@ -154,13 +171,18 @@ class ChatItController extends Controller
                 }
             }
 
-            // Si es 429 (rate limit), 503, 404 o 400 de modelo específico, probar el siguiente modelo de la cadena
-            if (in_array($lastStatus, [429, 503, 502, 404, 400], true)) {
+            // Si es 429 (cuota por minuto), hacer pequeña pausa de 1s y probar el siguiente modelo (ej. gpt-oss-20b)
+            if ($st === 429) {
+                usleep(900000);
+                continue;
+            }
+
+            if (in_array($st, [503, 502, 400], true)) {
                 continue;
             }
         }
 
-        return ['ok' => false, 'status' => $lastStatus, 'body' => $lastBody];
+        return ['ok' => false, 'status' => $primaryStatus, 'body' => $primaryBody];
     }
 
     /**
@@ -330,16 +352,16 @@ class ChatItController extends Controller
                         "type" => "object",
                         "properties" => [
                             "anio" => [
-                                "type" => ["string", "integer", "null"],
-                                "description" => "Año opcional para filtrar (ej: '2026' o '2022'). Enviar '' o null para ver todos los años."
+                                "type" => "string",
+                                "description" => "Año opcional como texto (ej: '2026' o '2022'). Omitir o enviar '' para todos los años. Nunca enviar null."
                             ],
                             "mes" => [
-                                "type" => ["string", "integer", "null"],
-                                "description" => "Mes opcional (1 al 12 o nombre como 'noviembre'). Enviar '' o null para todos los meses."
+                                "type" => "string",
+                                "description" => "Mes opcional como texto ('1' al '12' o 'noviembre'). Omitir o enviar '' para todos los meses. Nunca enviar null."
                             ],
                             "cobertura" => [
-                                "type" => ["string", "null"],
-                                "description" => "Obra social opcional para filtrar (ej: 'OSDE', 'PARTICULAR'). Enviar '' o null para todas."
+                                "type" => "string",
+                                "description" => "Obra social opcional (ej: 'OSDE', 'PARTICULAR'). Omitir o enviar '' para todas. Nunca enviar null."
                             ]
                         ]
                     ]
@@ -371,7 +393,7 @@ class ChatItController extends Controller
                         "type" => "object",
                         "properties" => [
                             "fecha" => [
-                                "type" => ["string", "null"],
+                                "type" => "string",
                                 "description" => "Fecha en formato YYYY-MM-DD."
                             ]
                         ]
@@ -400,7 +422,7 @@ class ChatItController extends Controller
                             "nombre_paciente" => ["type" => "string"],
                             "motivo_consulta" => ["type" => "string"],
                             "diagnostico" => ["type" => "string"],
-                            "tratamiento" => ["type" => ["string", "null"]]
+                            "tratamiento" => ["type" => "string"]
                         ],
                         "required" => ["nombre_paciente", "motivo_consulta", "diagnostico"]
                     ]
@@ -415,7 +437,7 @@ class ChatItController extends Controller
                         "type" => "object",
                         "properties" => [
                             "nombre_paciente" => ["type" => "string"],
-                            "doctor_name" => ["type" => ["string", "null"]],
+                            "doctor_name" => ["type" => "string"],
                             "fecha_deseada" => ["type" => "string", "description" => "YYYY-MM-DD"],
                             "hora_deseada" => ["type" => "string", "description" => "HH:MM o 00:00"],
                             "confirm_save" => ["type" => "boolean"]
@@ -504,18 +526,13 @@ class ChatItController extends Controller
                 $args = json_decode($toolCall['function']['arguments'] ?? '{}', true) ?: [];
                 $functionResponseData = $this->executeToolCall($funcName, $args, $user, $topDiagnosticos, $mesesEs);
 
-                // Segundo viaje sin enviar definiciones pesadas de tools (ahorra >60% de tokens y evita errores 429/400)
+                // Segundo viaje limpio de síntesis textual directa (sin bloques tool_calls que fallen entre modelos distintos)
                 $secondMessages = $messages;
                 $secondMessages[] = [
-                    "role"       => "assistant",
-                    "content"    => $messageResponse['content'] ?? "",
-                    "tool_calls" => [$toolCall],
-                ];
-                $secondMessages[] = [
-                    "role"         => "tool",
-                    "tool_call_id" => $toolCall['id'],
-                    "name"         => $funcName,
-                    "content"      => json_encode($functionResponseData, JSON_UNESCAPED_UNICODE),
+                    "role"    => "system",
+                    "content" => "RESULTADO EXACTO DE LA HERRAMIENTA `{$funcName}` EJECUTADA EN LA BASE DE DATOS MYSQL:\n"
+                        . json_encode($functionResponseData, JSON_UNESCAPED_UNICODE)
+                        . "\n\nINSTRUCCIÓN: Responde ahora directamente en español claro, bien ordenado y profesional a la consulta del médico usando estos datos exactos. No muestres JSON ni nombres de funciones.",
                 ];
 
                 $secondPayload = [
