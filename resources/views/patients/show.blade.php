@@ -353,7 +353,7 @@ body.theme-dark .sidebar-nav-container {
             <a href="{{ route('patients.edit', $patient) }}" class="sidebar-link" title="Editar Perfil"><i class="bi bi-pencil"></i><span class="sidebar-full-label">Editar Perfil</span><span class="sidebar-mini-label">Editar</span></a>
             <button class="sidebar-link border-0 w-100 text-start bg-transparent" onclick="activateBottomTab('comentarios-tab')" title="Comentarios"><i class="bi bi-chat-left-text"></i><span class="sidebar-full-label">Comentarios</span><span class="sidebar-mini-label">Notas</span></button>
             <button class="sidebar-link border-0 w-100 text-start bg-transparent" onclick="activateBottomTab('historial-tab')" title="Historia Clínica"><i class="bi bi-journal-medical"></i><span class="sidebar-full-label">Historia Clínica</span><span class="sidebar-mini-label">HC</span></button>
-            <button class="sidebar-link border-0 w-100 text-start bg-transparent" onclick="alert('Módulo de Recetas en construcción.')" title="Generar Receta"><i class="bi bi-file-earmark-medical"></i><span class="sidebar-full-label">Generar Receta</span><span class="sidebar-mini-label">Receta</span></button>
+            <button class="sidebar-link border-0 w-100 text-start bg-transparent" onclick="activateBottomTab('recetas-tab')" title="Recetas Digitales (RCTA)"><i class="bi bi-file-earmark-medical text-success"></i><span class="sidebar-full-label">Recetas (RCTA)</span><span class="sidebar-mini-label">Receta</span></button>
             <button class="sidebar-link border-0 w-100 text-start" style="background: linear-gradient(135deg, rgba(94,106,210,0.1) 0%, rgba(126,68,139,0.1) 100%); color: #7e448b;" data-bs-toggle="modal" data-bs-target="#aiAnalysisModal" title="Asistente IA"><i class="bi bi-stars text-warning"></i><span class="sidebar-full-label">Asistente IA</span><span class="sidebar-mini-label">IA</span></button>
             
             @if(auth()->user()->hasRole('administrador'))
@@ -391,6 +391,9 @@ body.theme-dark .sidebar-nav-container {
                 <!-- Botón El Famoso Ojito para desplegar/scrollear todas las consultas previas arriba -->
                 <button type="button" class="btn rounded-pill px-3 py-1 fw-bold shadow-sm d-flex align-items-center gap-2 text-white border-0" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); font-size: 0.88rem;" onclick="toggleFichaOjitoTab()" title="Ver y scrollear todas las consultas previas debajo del encabezado">
                     <i class="bi bi-eye-fill"></i> Consultas Previas ({{ $patient->visits->count() }})
+                </button>
+                <button type="button" class="btn rounded-pill px-3 py-1 fw-bold shadow-sm d-flex align-items-center gap-1 text-white border-0" style="background: linear-gradient(135deg, #198754 0%, #20c997 100%); font-size: 0.88rem;" onclick="activateBottomTab('recetas-tab')" title="Emitir Receta Digital con RCTA y registrar en Historia Clínica">
+                    <i class="bi bi-file-earmark-medical-fill"></i> Receta RCTA
                 </button>
                 <a href="{{ route('patient.visits.create', $patient) }}" class="btn btn-gradient-primary rounded-pill px-3 py-1 fw-bold shadow-sm d-flex align-items-center gap-1 text-decoration-none" style="font-size: 0.88rem;">
                     <i class="bi bi-plus-lg"></i> Nueva Consulta
@@ -558,6 +561,18 @@ body.theme-dark .sidebar-nav-container {
                                     ]);
                                 }
                             }
+                            if ($patient->relationLoaded('prescriptions') && $patient->prescriptions) {
+                                foreach ($patient->prescriptions as $rxItem) {
+                                    $rxTs = $rxItem->prescription_date
+                                        ? \Carbon\Carbon::parse($rxItem->prescription_date->format('Y-m-d') . ' 13:00:00')->timestamp
+                                        : ($rxItem->created_at ? $rxItem->created_at->timestamp : 0);
+                                    $fichaTopTimeline->push([
+                                        'type' => 'prescription',
+                                        'timestamp' => $rxTs,
+                                        'item' => $rxItem,
+                                    ]);
+                                }
+                            }
                             $fichaTopTimeline = $fichaTopTimeline->sortByDesc('timestamp')->values();
                             $seenLatestVisit = false;
                         @endphp
@@ -582,6 +597,30 @@ body.theme-dark .sidebar-nav-container {
                                             @if($surg->doctor)
                                                 <span class="small fw-semibold text-muted"><i class="bi bi-person-badge me-1"></i>Cirujano: {{ $surg->doctor->name }}</span>
                                             @endif
+                                        </div>
+                                    @elseif($entry['type'] === 'prescription')
+                                        @php $rxItem = $entry['item']; @endphp
+                                        <div class="card rounded-3 shadow-sm ficha-top-visit-card"
+                                             style="background: linear-gradient(90deg, #f0fdf4 0%, #ffffff 100%); border: 1.5px solid #198754 !important; border-left-width: 6px !important;">
+                                            <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                                    <span class="badge bg-success rounded-pill px-3 py-1 fw-bold">
+                                                        <i class="bi bi-file-earmark-medical-fill me-1"></i> RECETA ({{ $rxItem->platform ?? 'RCTA' }}) — {{ $rxItem->prescription_date ? $rxItem->prescription_date->format('d/m/Y') : '-' }}
+                                                    </span>
+                                                    <span class="badge bg-light text-dark border rounded-pill">{{ $rxItem->prescription_type }}</span>
+                                                    <span class="fw-bold text-dark" style="font-size: 0.88rem;">{{ $rxItem->medications }}</span>
+                                                </div>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    @if($rxItem->file_path)
+                                                        <a href="{{ route('prescriptions.show', $rxItem) }}" target="_blank" class="btn btn-sm btn-outline-success rounded-pill px-2 py-0.5 fw-bold" style="font-size: 0.75rem;">
+                                                            <i class="bi bi-file-earmark-pdf me-1"></i>Ver PDF
+                                                        </a>
+                                                    @endif
+                                                    @if($rxItem->doctor)
+                                                        <span class="small fw-semibold text-muted"><i class="bi bi-person-badge me-1"></i> Dr. {{ $rxItem->doctor->name }}</span>
+                                                    @endif
+                                                </div>
+                                            </div>
                                         </div>
                                     @else
                                         @php
@@ -687,6 +726,11 @@ body.theme-dark .sidebar-nav-container {
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="cirugias-tab" data-bs-toggle="tab" data-bs-target="#cirugias">Cirugías</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="recetas-tab" data-bs-toggle="tab" data-bs-target="#recetas">
+                    <i class="bi bi-file-earmark-medical me-1 text-success"></i> Recetas ({{ $patient->relationLoaded('prescriptions') ? $patient->prescriptions->count() : 0 }})
+                </button>
             </li>
             <li class="nav-item" role="presentation">
                 <button class="nav-link" id="turnos-tab" data-bs-toggle="tab" data-bs-target="#turnos">Turnos</button>
@@ -1185,6 +1229,369 @@ body.theme-dark .sidebar-nav-container {
                 </form>
             </div>
 
+            <!-- Tab: Recetas Digitales (Puente RCTA + Historial Clínico) -->
+            <div class="tab-pane fade" id="recetas" role="tabpanel">
+                @php
+                    $patientPrescriptions = $patient->relationLoaded('prescriptions') ? $patient->prescriptions : collect();
+                    $latestVisitForRx = $patient->visits->first();
+                    $cleanPhoneForRx = preg_replace('/[^0-9]/', '', (string)($patient->phone ?? ''));
+                    if (strlen($cleanPhoneForRx) === 10 && !str_starts_with($cleanPhoneForRx, '54')) {
+                        $cleanPhoneForRx = '549' . $cleanPhoneForRx;
+                    }
+                @endphp
+
+                <!-- 1. PANEL PUENTE RCTA (Emisión Legal Gratuita en ReNaPDiS) -->
+                <div class="card border-0 rounded-4 shadow-sm mb-4 overflow-hidden" style="border: 1.5px solid rgba(25, 135, 84, 0.25) !important;">
+                    <div class="card-header py-3 px-4 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2" style="background: linear-gradient(90deg, rgba(25, 135, 84, 0.1) 0%, rgba(32, 201, 151, 0.05) 100%);">
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="bg-success text-white rounded-circle d-flex align-items-center justify-content-center shadow-sm" style="width: 42px; height: 42px;">
+                                <i class="bi bi-file-earmark-medical-fill fs-5"></i>
+                            </div>
+                            <div>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <h5 class="fw-bold text-dark mb-0">Puente de Receta Electrónica — RCTA</h5>
+                                    <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-2.5 py-1" style="font-size: 0.72rem;">
+                                        <i class="bi bi-shield-check me-1"></i>Ley 27.553 · Homologado ReNaPDiS
+                                    </span>
+                                </div>
+                                <small class="text-muted">Copie los datos del paciente en 1 clic para emitir la receta oficial en RCTA y luego regístrela debajo en la Historia Clínica.</small>
+                            </div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <button type="button" onclick="copyAllPatientForRcta()" class="btn btn-outline-success btn-sm rounded-pill px-3 fw-bold d-flex align-items-center gap-1">
+                                <i class="bi bi-clipboard-check"></i> Copiar Ficha
+                            </button>
+                            <button type="button" onclick="copyAndOpenRctaTab('{{ $patient->dni }}')" class="btn btn-success btn-sm rounded-pill px-3 fw-bold d-flex align-items-center gap-1 shadow-sm">
+                                <i class="bi bi-box-arrow-up-right"></i> 1. Copiar DNI e Ir a RCTA Web
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card-body p-3 p-md-4 bg-white">
+                        <div class="row g-2">
+                            <!-- DNI -->
+                            <div class="col-sm-6 col-md-4 col-xl-2">
+                                <div class="p-2.5 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="text-muted fw-bold text-uppercase" style="font-size: 0.68rem;">DNI Paciente</span>
+                                        <button type="button" class="btn btn-sm btn-white border rounded-pill px-2 py-0 fw-bold text-primary" style="font-size: 0.7rem;" onclick="copyRctaField('{{ $patient->dni }}', 'DNI copiado')">
+                                            <i class="bi bi-copy me-1"></i>Copiar
+                                        </button>
+                                    </div>
+                                    <div class="fw-bold text-dark font-monospace" style="font-size: 0.95rem;">{{ $patient->dni }}</div>
+                                </div>
+                            </div>
+
+                            <!-- CUIL (con calculadora automática por DNI + Sexo) -->
+                            <div class="col-sm-6 col-md-4 col-xl-2">
+                                <div class="p-2.5 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="text-muted fw-bold text-uppercase" style="font-size: 0.68rem;">CUIL (Mi Argentina)</span>
+                                        <div class="d-flex gap-1">
+                                            <button type="button" class="btn btn-sm btn-white border rounded-pill px-2 py-0 fw-bold text-secondary" style="font-size: 0.68rem;" onclick="autoCalculatePatientCuil('{{ $patient->dni }}', '{{ $patient->gender }}', {{ $patient->id }})" title="Calcular CUIL automáticamente desde el DNI y Sexo">
+                                                <i class="bi bi-calculator"></i> Auto
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-white border rounded-pill px-2 py-0 fw-bold text-primary" style="font-size: 0.7rem;" onclick="copyRctaField(document.getElementById('rctaCuilDisplay').innerText.trim(), 'CUIL copiado')">
+                                                <i class="bi bi-copy"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="fw-bold text-dark font-monospace" style="font-size: 0.9rem;" id="rctaCuilDisplay">{{ $patient->cuil ?: 'Sin cargar (Click Auto)' }}</div>
+                                </div>
+                            </div>
+
+                            <!-- Apellido y Nombre -->
+                            <div class="col-sm-6 col-md-4 col-xl-3">
+                                <div class="p-2.5 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="text-muted fw-bold text-uppercase" style="font-size: 0.68rem;">Paciente (Apellido / Nombre)</span>
+                                        <div class="d-flex gap-1">
+                                            <button type="button" class="btn btn-sm btn-white border rounded-pill px-2 py-0 fw-bold text-primary" style="font-size: 0.68rem;" onclick="copyRctaField('{{ addslashes($patient->last_name) }}', 'Apellido copiado')">Apellido</button>
+                                            <button type="button" class="btn btn-sm btn-white border rounded-pill px-2 py-0 fw-bold text-primary" style="font-size: 0.68rem;" onclick="copyRctaField('{{ addslashes($patient->first_name) }}', 'Nombre copiado')">Nombre</button>
+                                        </div>
+                                    </div>
+                                    <div class="fw-bold text-dark text-truncate" style="font-size: 0.9rem;" title="{{ $patient->last_name }}, {{ $patient->first_name }}">{{ $patient->last_name }}, {{ $patient->first_name }}</div>
+                                </div>
+                            </div>
+
+                            <!-- Obra Social y Plan -->
+                            <div class="col-sm-6 col-md-4 col-xl-2">
+                                <div class="p-2.5 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="text-muted fw-bold text-uppercase" style="font-size: 0.68rem;">Cobertura / Plan</span>
+                                        <button type="button" class="btn btn-sm btn-white border rounded-pill px-2 py-0 fw-bold text-primary" style="font-size: 0.7rem;" onclick="copyRctaField('{{ addslashes(($patient->obra_social ?: 'PARTICULAR') . ($patient->plan ? ' - Plan ' . $patient->plan : '')) }}', 'Obra Social copiada')">
+                                            <i class="bi bi-copy me-1"></i>Copiar
+                                        </button>
+                                    </div>
+                                    <div class="fw-bold text-dark text-truncate" style="font-size: 0.88rem;">
+                                        {{ $patient->obra_social ?: 'PARTICULAR' }}
+                                        @if($patient->plan) <span class="text-muted fw-normal">({{ $patient->plan }})</span> @endif
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- N° de Afiliado -->
+                            <div class="col-sm-6 col-md-4 col-xl-3">
+                                <div class="p-2.5 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <span class="text-muted fw-bold text-uppercase" style="font-size: 0.68rem;">N° Afiliado / Credencial</span>
+                                        <div class="d-flex gap-1">
+                                            <button type="button" class="btn btn-sm btn-white border rounded-pill px-2 py-0 fw-bold text-secondary" style="font-size: 0.68rem;" onclick="promptQuickAffiliateNumber({{ $patient->id }})" title="Editar N° de Afiliado rápido">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-sm btn-white border rounded-pill px-2 py-0 fw-bold text-primary" style="font-size: 0.7rem;" onclick="copyRctaField(document.getElementById('rctaAffiliateDisplay').innerText.trim(), 'N° de Afiliado copiado')">
+                                                <i class="bi bi-copy me-1"></i>Copiar
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="fw-bold text-dark font-monospace text-truncate" style="font-size: 0.9rem;" id="rctaAffiliateDisplay">{{ $patient->affiliate_number ?: 'S/D' }}</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-2 pt-2 border-top border-light small text-muted">
+                            <div class="d-flex align-items-center gap-3 flex-wrap">
+                                <span>
+                                    <i class="bi bi-calendar-event me-1"></i><strong>Nac.:</strong>
+                                    {{ $patient->date_of_birth ? \Carbon\Carbon::parse($patient->date_of_birth)->format('d/m/Y') : '-' }}
+                                    @if($patient->date_of_birth)
+                                        <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-primary text-decoration-none fw-bold" style="font-size: 0.74rem;" onclick="copyRctaField('{{ \Carbon\Carbon::parse($patient->date_of_birth)->format('d/m/Y') }}', 'Fecha de nacimiento copiada')">[Copiar]</button>
+                                    @endif
+                                </span>
+                                <span>
+                                    <i class="bi bi-envelope me-1"></i><strong>Email:</strong> {{ $patient->email ?: 'S/D' }}
+                                    @if($patient->email)
+                                        <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-primary text-decoration-none fw-bold" style="font-size: 0.74rem;" onclick="copyRctaField('{{ addslashes($patient->email) }}', 'Email copiado')">[Copiar]</button>
+                                    @endif
+                                </span>
+                                <span>
+                                    <i class="bi bi-whatsapp text-success me-1"></i><strong>Tel.:</strong> {{ $patient->phone ?: 'S/D' }}
+                                    @if($patient->phone)
+                                        <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-primary text-decoration-none fw-bold" style="font-size: 0.74rem;" onclick="copyRctaField('{{ preg_replace('/[^0-9]/', '', $patient->phone) }}', 'Teléfono copiado')">[Copiar]</button>
+                                    @endif
+                                </span>
+                            </div>
+                            <span id="rctaCopyToastFeedback" class="badge bg-success text-white rounded-pill px-3 py-1 d-none">
+                                <i class="bi bi-check2-circle me-1"></i> Copiado al portapapeles
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2. FORMULARIO PARA REGISTRAR LA RECETA EN LA HISTORIA CLÍNICA + ADJUNTAR PDF DE RCTA -->
+                <div class="card border-0 rounded-4 shadow-sm mb-4 p-3 p-md-4 bg-white" style="border: 1px solid rgba(0,0,0,0.06) !important;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-2 border-bottom">
+                        <div class="d-flex align-items-center gap-2">
+                            <i class="bi bi-journal-plus text-primary fs-5"></i>
+                            <h6 class="fw-bold text-dark mb-0">Registrar Receta Emitida en la Historia Clínica</h6>
+                        </div>
+                        <div class="d-flex align-items-center gap-1 flex-wrap">
+                            <span class="small text-muted fw-semibold me-1">Completado rápido:</span>
+                            @if($latestVisitForRx && ($latestVisitForRx->tratamiento_oftalmologico || $latestVisitForRx->diagnostico))
+                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.73rem;"
+                                        onclick="prefillRxFromLatestVisit(@js($latestVisitForRx->tratamiento_oftalmologico ?? ''), @js($latestVisitForRx->diagnostico ?? ''))">
+                                    <i class="bi bi-magic me-1"></i>Traer Tratamiento Última Consulta
+                                </button>
+                            @endif
+                            @if($latestVisitForRx && ($latestVisitForRx->av_od_lejos || $latestVisitForRx->av_oi_lejos || $latestVisitForRx->av_od_cerca || $latestVisitForRx->av_oi_cerca))
+                                <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-2.5 py-0.5 fw-bold" style="font-size: 0.73rem;"
+                                        onclick="prefillRxGlassesFromLatestVisit(@js($latestVisitForRx->av_od_lejos ?? ''), @js($latestVisitForRx->av_oi_lejos ?? ''), @js($latestVisitForRx->av_od_cerca ?? ''), @js($latestVisitForRx->av_oi_cerca ?? ''))">
+                                    <i class="bi bi-eyeglasses me-1"></i>Traer Lentes Última Consulta
+                                </button>
+                            @endif
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill px-2 py-0.5 fw-semibold" style="font-size: 0.72rem;"
+                                    onclick="appendRxTemplate('Hialuronato de Sodio 0.4% (Colirio lubricante) — 1 gota en ambos ojos cada 6 hs.')">
+                                + Lubricante
+                            </button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill px-2 py-0.5 fw-semibold" style="font-size: 0.72rem;"
+                                    onclick="appendRxTemplate('Moxifloxacina 0.5% + Dexametasona 0.1% (Colirio) — 1 gota cada 4 hs según esquema post-quirúrgico.')">
+                                + Post-Qx (ATB+Cort)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-light border rounded-3 py-2 px-3 mb-3 small text-secondary d-flex align-items-center gap-2">
+                        <i class="bi bi-info-circle-fill text-success fs-5"></i>
+                        <div>
+                            <strong>¿Cómo se guarda en tu sistema lo que hacés en RCTA?</strong>
+                            Al terminar la receta en RCTA, descargás el <strong>PDF</strong> (o copiás el link) y lo subís acá abajo. <strong>Si subís el PDF de RCTA, el sistema lee automáticamente los datos del PDF</strong> para que no tengas que volver a escribirlos.
+                        </div>
+                    </div>
+
+                    <form action="{{ route('patient.prescriptions.store', $patient) }}" method="POST" enctype="multipart/form-data">
+                        @csrf
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-dark mb-1"><i class="bi bi-file-earmark-pdf-fill text-danger me-1"></i>Paso 2: Subir PDF descargado de RCTA</label>
+                                <input type="file" name="prescription_file" id="rxPdfFileInput" accept=".pdf,.jpg,.jpeg,.png,.webp" class="form-control bg-success bg-opacity-10 border border-success border-opacity-25 shadow-none rounded-3" onchange="extractTextFromRctaPdf(this)">
+                                <small id="rxPdfExtractStatus" class="text-muted d-block mt-1" style="font-size: 0.72rem;">Al elegir el PDF de RCTA se extrae automáticamente el contenido.</small>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-muted mb-1"><i class="bi bi-link-45deg text-primary me-1"></i>O pegar Link de Receta RCTA (Opcional)</label>
+                                <input type="url" name="external_url" class="form-control bg-light border-0 shadow-none rounded-3" placeholder="https://rcta.me/...">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-muted mb-1"><i class="bi bi-upc-scan me-1"></i>N° Receta / CUIR (Se lee del PDF o manual)</label>
+                                <input type="text" name="external_code" id="rxExternalCodeInput" class="form-control bg-light border-0 shadow-none rounded-3" placeholder="Código o identificador de receta">
+                            </div>
+
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold text-muted mb-1">Fecha de Emisión *</label>
+                                <input type="date" name="prescription_date" value="{{ date('Y-m-d') }}" class="form-control bg-light border-0 shadow-none rounded-3" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold text-muted mb-1">Tipo de Prescripción *</label>
+                                <select name="prescription_type" id="rxTypeSelect" class="form-select bg-light border-0 shadow-none rounded-3" required>
+                                    <option value="Medicamento / Colirio">Medicamento / Colirio</option>
+                                    <option value="Lentes / Receta Óptica">Lentes / Receta Óptica</option>
+                                    <option value="Estudio / Práctica">Estudio / Práctica</option>
+                                    <option value="Certificado / Indicación">Certificado / Indicación</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold text-muted mb-1">Profesional Prescriptor</label>
+                                <select name="doctor_id" class="form-select bg-light border-0 shadow-none rounded-3">
+                                    @foreach($doctors as $doc)
+                                        <option value="{{ $doc->id }}" {{ (auth()->id() === $doc->id || (!$patient->director_id && $loop->first) || $patient->director_id === $doc->id) ? 'selected' : '' }}>
+                                            Dr. {{ $doc->name }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold text-muted mb-1">Plataforma Emisora</label>
+                                <select name="platform" class="form-select bg-light border-0 shadow-none rounded-3">
+                                    <option value="RCTA" selected>RCTA (ReNaPDiS)</option>
+                                    <option value="MisRx">MisRx</option>
+                                    <option value="PAMI">PAMI Oficial</option>
+                                    <option value="Consultorio">Recetario Consultorio</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-8">
+                                <label class="form-label small fw-bold text-muted mb-1">Medicación / Graduación / Estudio Prescripto <span class="fw-normal">(Opcional si subís el PDF)</span></label>
+                                <textarea name="medications" id="rxMedicationsInput" rows="2" class="form-control bg-light border-0 shadow-none rounded-3 auto-expand" placeholder="Se completa solo al subir el PDF de RCTA, o podés escribirlo / usar los botones de completado rápido..."></textarea>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-bold text-muted mb-1">Diagnóstico Asociado (Opcional)</label>
+                                <input type="text" name="diagnosis" id="rxDiagnosisInput" value="{{ $latestVisitForRx->diagnostico ?? '' }}" class="form-control bg-light border-0 shadow-none rounded-3" placeholder="Ej: Glaucoma / Pseudofaquia...">
+                                <label class="form-label small fw-bold text-muted mb-1 mt-2">Indicaciones al Paciente (Opcional)</label>
+                                <input type="text" name="notes" class="form-control bg-light border-0 shadow-none rounded-3" placeholder="Ej: Control en 30 días...">
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-end mt-3">
+                            <button type="submit" class="btn btn-success rounded-pill px-4 py-2 fw-bold shadow-sm d-flex align-items-center gap-2 border-0" style="background: linear-gradient(135deg, #198754 0%, #20c997 100%);">
+                                <i class="bi bi-check2-circle"></i> Guardar Receta en Historia Clínica
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- 3. HISTORIAL DE RECETAS DEL PACIENTE -->
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h6 class="fw-bold text-dark mb-0">
+                        <i class="bi bi-clock-history text-success me-2"></i>Historial de Recetas Emitidas ({{ $patientPrescriptions->count() }})
+                    </h6>
+                </div>
+
+                @if($patientPrescriptions->count() > 0)
+                    <div class="d-flex flex-column gap-3">
+                        @foreach($patientPrescriptions as $rx)
+                            @php
+                                $waLines = [
+                                    "Hola {$patient->first_name}, te enviamos el detalle de tu receta médica emitida el " . ($rx->prescription_date ? $rx->prescription_date->format('d/m/Y') : $rx->created_at->format('d/m/Y')) . ":",
+                                    "• *Tipo:* {$rx->prescription_type} ({$rx->platform})",
+                                    "• *Prescripción:* {$rx->medications}",
+                                ];
+                                if (!empty($rx->notes)) {
+                                    $waLines[] = "• *Indicaciones:* {$rx->notes}";
+                                }
+                                if (!empty($rx->external_url)) {
+                                    $waLines[] = "• *Enlace de descarga RCTA:* {$rx->external_url}";
+                                }
+                                if ($rx->doctor) {
+                                    $waLines[] = "Dr/a. {$rx->doctor->name}";
+                                }
+                                $waUrl = $cleanPhoneForRx
+                                    ? "https://wa.me/{$cleanPhoneForRx}?text=" . rawurlencode(implode("\n", $waLines))
+                                    : "https://wa.me/?text=" . rawurlencode(implode("\n", $waLines));
+                            @endphp
+                            <div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden" style="border: 1px solid rgba(0,0,0,0.06) !important; border-left: 5px solid #198754 !important;">
+                                <div class="card-body p-3">
+                                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                                        <div>
+                                            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                                <span class="badge bg-success rounded-pill px-3 py-1 fw-bold">
+                                                    <i class="bi bi-calendar3 me-1"></i>{{ $rx->prescription_date ? $rx->prescription_date->format('d/m/Y') : $rx->created_at->format('d/m/Y') }}
+                                                </span>
+                                                <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-2.5 py-1">
+                                                    {{ $rx->prescription_type }}
+                                                </span>
+                                                <span class="badge bg-light text-dark border rounded-pill px-2.5 py-1">
+                                                    <i class="bi bi-shield-check text-success me-1"></i>{{ $rx->platform ?? 'RCTA' }}
+                                                </span>
+                                                @if($rx->external_code)
+                                                    <span class="badge bg-white text-secondary border rounded-pill font-monospace">ID/CUIR: {{ $rx->external_code }}</span>
+                                                @endif
+                                                @if($rx->doctor)
+                                                    <span class="small fw-bold text-muted ms-1"><i class="bi bi-person-badge me-1"></i>Dr. {{ $rx->doctor->name }}</span>
+                                                @endif
+                                            </div>
+
+                                            <div class="fw-bold text-dark mt-2" style="font-size: 0.96rem; white-space: pre-line;">{{ $rx->medications }}</div>
+
+                                            @if($rx->diagnosis || $rx->notes)
+                                                <div class="mt-1 small text-muted d-flex flex-wrap gap-3">
+                                                    @if($rx->diagnosis)
+                                                        <span><strong>Diagnóstico:</strong> {{ $rx->diagnosis }}</span>
+                                                    @endif
+                                                    @if($rx->notes)
+                                                        <span><strong>Indicaciones:</strong> {{ $rx->notes }}</span>
+                                                    @endif
+                                                </div>
+                                            @endif
+                                        </div>
+
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            @if($rx->file_path)
+                                                <a href="{{ route('prescriptions.show', $rx) }}" target="_blank" class="btn btn-sm btn-outline-primary rounded-pill px-3 fw-bold d-flex align-items-center gap-1">
+                                                    <i class="bi bi-file-earmark-pdf-fill text-danger"></i> Ver PDF
+                                                </a>
+                                                <a href="{{ route('prescriptions.download', $rx) }}" class="btn btn-sm btn-light border rounded-pill px-2.5 fw-bold" title="Descargar archivo de receta">
+                                                    <i class="bi bi-download"></i>
+                                                </a>
+                                            @endif
+                                            @if($rx->external_url)
+                                                <a href="{{ $rx->external_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-dark rounded-pill px-3 fw-bold d-flex align-items-center gap-1">
+                                                    <i class="bi bi-box-arrow-up-right"></i> Link RCTA
+                                                </a>
+                                            @endif
+                                            <a href="{{ $waUrl }}" target="_blank" rel="noopener" class="btn btn-sm btn-success rounded-pill px-3 fw-bold d-flex align-items-center gap-1 text-white">
+                                                <i class="bi bi-whatsapp"></i> Enviar WhatsApp
+                                            </a>
+                                            <form action="{{ route('prescriptions.destroy', $rx) }}" method="POST" class="d-inline m-0" onsubmit="return confirmDeletePrescription(event, this);">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="btn btn-sm btn-light text-danger border rounded-pill px-2.5" title="Eliminar receta">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="py-4 text-center bg-light rounded-4" style="border: 2px dashed #dee2e6;">
+                        <i class="bi bi-file-earmark-medical fs-2 text-success opacity-50 mb-2 d-block"></i>
+                        <h6 class="fw-bold text-dark mb-1">Sin recetas registradas para este paciente</h6>
+                        <p class="text-muted small mb-0">Emite la receta digital en RCTA con los botones de arriba y regístrala aquí para conservar el PDF y enviarla por WhatsApp.</p>
+                    </div>
+                @endif
+            </div>
+
             <!-- Tab: Turnos y Asignaciones -->
             <div class="tab-pane fade" id="turnos" role="tabpanel">
                 <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-light flex-wrap gap-2">
@@ -1388,6 +1795,17 @@ body.theme-dark .sidebar-nav-container {
                         ]);
                     }
 
+                    if ($patient->relationLoaded('prescriptions') && $patient->prescriptions) {
+                        foreach ($patient->prescriptions as $rx) {
+                            $rxDate = $rx->prescription_date ? \Carbon\Carbon::parse($rx->prescription_date)->setTime(14, 0) : $rx->created_at;
+                            $timelineItems->push((object)[
+                                'type' => 'prescription',
+                                'date' => $rxDate,
+                                'data' => $rx,
+                            ]);
+                        }
+                    }
+
                     // Por default el último siempre arriba (más recientes primero)
                     $timelineItems = $timelineItems->sortByDesc('date');
                 @endphp
@@ -1541,6 +1959,43 @@ body.theme-dark .sidebar-nav-container {
                                                     <i class="bi bi-trash"></i> Borrar
                                                 </button>
                                             </form>
+                                        </div>
+                                    </div>
+                                @elseif($item->type === 'prescription')
+                                    @php $rx = $item->data; @endphp
+                                    <div class="prescription-timeline-item p-3 rounded-4 mb-4" style="margin-left: 2.75rem; background-color: #f0fdf4; border-left: 5px solid #198754; border-top: 1px solid rgba(25,135,84,0.12); border-right: 1px solid rgba(25,135,84,0.12); border-bottom: 1px solid rgba(25,135,84,0.12); box-shadow: 0 2px 6px rgba(0,0,0,0.02);">
+                                        <div class="d-flex justify-content-between align-items-center mb-1 flex-wrap gap-2">
+                                            <h6 class="fw-bold text-dark mb-0" style="font-size: 1.02rem;">
+                                                <i class="bi bi-file-earmark-medical-fill text-success me-2"></i>
+                                                Receta ({{ $rx->platform ?? 'RCTA' }}): {{ $rx->prescription_date ? $rx->prescription_date->format('d-M-Y') : $rx->created_at->format('d-M-Y') }}
+                                                <span class="badge bg-success rounded-pill px-2.5 py-1 ms-2" style="font-size: 0.76rem;">
+                                                    {{ $rx->prescription_type }}
+                                                </span>
+                                            </h6>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <h6 class="text-secondary mb-0 fw-bold me-2" style="font-size: 0.95rem;">Médico: {{ $rx->doctor->name ?? 'Staff' }}</h6>
+                                                @if($rx->file_path)
+                                                    <a href="{{ route('prescriptions.show', $rx) }}" target="_blank" class="btn btn-sm btn-outline-success rounded-pill fw-bold px-3 py-1" style="font-size: 0.78rem;">
+                                                        <i class="bi bi-file-earmark-pdf me-1"></i>Ver PDF
+                                                    </a>
+                                                @endif
+                                            </div>
+                                        </div>
+                                        <hr class="my-2 border-secondary opacity-10">
+                                        <div class="px-2" style="font-size: 0.94rem;">
+                                            <div class="row align-items-start">
+                                                <div class="col-3 col-md-2 text-dark font-monospace fw-bold" style="letter-spacing:-0.5px;">Prescripción:</div>
+                                                <div class="col-9 col-md-10 text-dark fw-semibold" style="white-space: pre-line; padding-top:2px;">{{ $rx->medications }}</div>
+                                            </div>
+                                            @if($rx->diagnosis || $rx->notes)
+                                                <div class="row align-items-start mt-1">
+                                                    <div class="col-3 col-md-2 text-muted font-monospace fw-bold" style="letter-spacing:-0.5px;">Detalle:</div>
+                                                    <div class="col-9 col-md-10 text-secondary small">
+                                                        @if($rx->diagnosis) <span class="me-3"><strong>Diagnóstico:</strong> {{ $rx->diagnosis }}</span> @endif
+                                                        @if($rx->notes) <span><strong>Indicaciones:</strong> {{ $rx->notes }}</span> @endif
+                                                    </div>
+                                                </div>
+                                            @endif
                                         </div>
                                     </div>
                                 @endif
@@ -2377,5 +2832,330 @@ document.getElementById('patientPhotoInput')?.addEventListener('change', functio
             if (row) row.classList.add('ficha-sidebar-collapsed');
         }
     });
+
+    // ----- Puente RCTA & Asistente de Recetas Digitales -----
+    function showRctaCopyFeedback(label) {
+        const badge = document.getElementById('rctaCopyToastFeedback');
+        if (badge) {
+            badge.innerHTML = '<i class="bi bi-check2-circle me-1"></i> ' + (label || 'Copiado al portapapeles');
+            badge.classList.remove('d-none');
+            clearTimeout(window._rctaToastTimer);
+            window._rctaToastTimer = setTimeout(() => badge.classList.add('d-none'), 2800);
+        }
+        if (typeof spawnToast === 'function') {
+            spawnToast('RCTA', label || 'Copiado al portapapeles', 'clipboard-check', 'success text-white');
+        }
+    }
+
+    function copyRctaField(value, label) {
+        const clean = (value || '').toString().trim();
+        if (!clean || clean === 'S/D' || clean === '-' || clean.startsWith('Sin cargar')) {
+            if (typeof Swal !== 'undefined') {
+                Swal.fire({
+                    icon: 'info',
+                    title: 'Dato no cargado',
+                    text: 'Este dato aún no está registrado en la ficha del paciente.',
+                    confirmButtonText: 'Entendido',
+                    confirmButtonColor: '#5e6ad2'
+                });
+            }
+            return;
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(clean).then(() => showRctaCopyFeedback(label + ': ' + clean));
+        } else {
+            const ta = document.createElement('textarea');
+            ta.value = clean;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            ta.remove();
+            showRctaCopyFeedback(label + ': ' + clean);
+        }
+    }
+
+    function copyAllPatientForRcta() {
+        const cuilText = document.getElementById('rctaCuilDisplay')?.innerText?.trim() || '';
+        const affText = document.getElementById('rctaAffiliateDisplay')?.innerText?.trim() || '';
+        const summary = [
+            "Paciente: {{ addslashes($patient->last_name . ', ' . $patient->first_name) }}",
+            "DNI: {{ addslashes($patient->dni) }}",
+            (cuilText && !cuilText.startsWith('Sin cargar')) ? ("CUIL: " + cuilText) : null,
+            "Fecha Nac.: {{ $patient->date_of_birth ? \Carbon\Carbon::parse($patient->date_of_birth)->format('d/m/Y') : '-' }}",
+            "Cobertura: {{ addslashes($patient->obra_social ?: 'PARTICULAR') }}{{ $patient->plan ? ' (' . addslashes($patient->plan) . ')' : '' }}",
+            "N° Afiliado: " + (affText || '-'),
+            "Email: {{ addslashes($patient->email ?: '-') }}",
+            "Tel.: {{ addslashes($patient->phone ?: '-') }}"
+        ].filter(Boolean).join(' | ');
+        copyRctaField(summary, 'Ficha completa copiada');
+    }
+
+    function copyAndOpenRctaTab(dni) {
+        copyRctaField(dni, 'DNI copiado para RCTA');
+        window.open('https://app.rcta.me', '_blank', 'noopener');
+    }
+
+    // Cálculo oficial de CUIL Argentino (Módulo 11 AFIP/ANSES) desde DNI + Sexo
+    function computeArgentineCuilFromPrefix(dniRaw, prefix) {
+        const digits = (dniRaw || '').toString().replace(/[^0-9]/g, '').padStart(8, '0').slice(-8);
+        if (digits.length < 7) return null;
+
+        const calcVerifier = (pref, doc) => {
+            const weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+            const base = pref + doc;
+            let sum = 0;
+            for (let i = 0; i < 10; i++) {
+                sum += parseInt(base[i], 10) * weights[i];
+            }
+            const mod = 11 - (sum % 11);
+            if (mod === 11) return { prefix: pref, verifier: 0 };
+            if (mod === 10) {
+                return calcVerifier('23', doc);
+            }
+            return { prefix: pref, verifier: mod };
+        };
+
+        const res = calcVerifier(prefix, digits);
+        return `${res.prefix}-${digits}-${res.verifier}`;
+    }
+
+    async function autoCalculatePatientCuil(dni, gender, patientId) {
+        let g = (gender || window._cachedPatientGender || '').toString().toUpperCase().trim();
+        let prefix = null;
+        let selectedGenderLabel = null;
+
+        if (g.startsWith('F') || g.includes('MUJER') || g.includes('FEM')) {
+            prefix = '27';
+        } else if (g.startsWith('M') || g.includes('HOMBRE') || g.includes('MASC')) {
+            prefix = '20';
+        } else if (typeof Swal !== 'undefined') {
+            const result = await Swal.fire({
+                title: 'Calcular CUIL del Paciente',
+                text: 'Seleccione el sexo que figura en el DNI para calcular el CUIL oficial:',
+                icon: 'question',
+                showDenyButton: true,
+                showCancelButton: true,
+                confirmButtonText: '<i class="bi bi-gender-female me-1"></i> Femenino (27)',
+                denyButtonText: '<i class="bi bi-gender-male me-1"></i> Masculino (20)',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#7e448b',
+                denyButtonColor: '#5e6ad2',
+            });
+
+            if (result.isConfirmed) {
+                prefix = '27';
+                selectedGenderLabel = 'Femenino';
+            } else if (result.isDenied) {
+                prefix = '20';
+                selectedGenderLabel = 'Masculino';
+            } else {
+                return;
+            }
+            window._cachedPatientGender = selectedGenderLabel;
+        } else {
+            prefix = '20';
+        }
+
+        const cuil = computeArgentineCuilFromPrefix(dni, prefix);
+        if (!cuil) return;
+
+        const display = document.getElementById('rctaCuilDisplay');
+        if (display) display.innerText = cuil;
+        copyRctaField(cuil, 'CUIL calculado y copiado');
+
+        if (typeof axios !== 'undefined') {
+            const payload = { cuil: cuil };
+            if (selectedGenderLabel) payload.gender = selectedGenderLabel;
+            axios.post(`/patients/${patientId}/quick-update`, payload, {
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') }
+            }).catch(() => {});
+        }
+    }
+
+    async function promptQuickAffiliateNumber(patientId) {
+        const display = document.getElementById('rctaAffiliateDisplay');
+        const currentVal = (display && display.innerText.trim() !== 'S/D') ? display.innerText.trim() : '';
+
+        if (typeof Swal === 'undefined') return;
+
+        const { value: nextVal, isConfirmed } = await Swal.fire({
+            title: 'N° de Afiliado / Credencial',
+            input: 'text',
+            inputLabel: 'Ingrese o actualice el número de afiliado del paciente',
+            inputValue: currentVal,
+            inputPlaceholder: 'Ej: 61106219301',
+            showCancelButton: true,
+            confirmButtonText: '<i class="bi bi-check2 me-1"></i> Guardar y Copiar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#198754',
+        });
+
+        if (!isConfirmed) return;
+
+        const clean = (nextVal || '').trim();
+        if (display) display.innerText = clean || 'S/D';
+
+        if (typeof axios !== 'undefined') {
+            axios.post(`/patients/${patientId}/quick-update`, { affiliate_number: clean }, {
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') }
+            }).then(() => {
+                if (clean) copyRctaField(clean, 'N° de Afiliado guardado y copiado');
+            }).catch(() => {
+                Swal.fire('Error', 'No se pudo guardar el N° de afiliado.', 'error');
+            });
+        }
+    }
+
+    function confirmDeletePrescription(e, form) {
+        if (typeof Swal === 'undefined') {
+            return confirm('¿Eliminar esta receta del historial del paciente?');
+        }
+        e.preventDefault();
+        Swal.fire({
+            title: '¿Eliminar receta?',
+            text: 'Se quitará este registro del historial clínico del paciente.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            cancelButtonColor: '#6c757d',
+            confirmButtonText: 'Sí, eliminar',
+            cancelButtonText: 'Cancelar'
+        }).then((result) => {
+            if (result.isConfirmed) {
+                form.submit();
+            }
+        });
+        return false;
+    }
+
+    function prefillRxFromLatestVisit(treatmentText, diagnosisText) {
+        const medInput = document.getElementById('rxMedicationsInput');
+        const diagInput = document.getElementById('rxDiagnosisInput');
+        const typeSelect = document.getElementById('rxTypeSelect');
+        if (typeSelect) typeSelect.value = 'Medicamento / Colirio';
+        if (medInput && treatmentText) {
+            medInput.value = treatmentText.trim();
+            medInput.dispatchEvent(new Event('input'));
+        }
+        if (diagInput && diagnosisText && !diagInput.value.trim()) {
+            diagInput.value = diagnosisText.trim();
+        }
+    }
+
+    function prefillRxGlassesFromLatestVisit(odLejos, oiLejos, odCerca, oiCerca) {
+        const medInput = document.getElementById('rxMedicationsInput');
+        const typeSelect = document.getElementById('rxTypeSelect');
+        if (typeSelect) typeSelect.value = 'Lentes / Receta Óptica';
+        const lines = [];
+        if (odLejos || oiLejos) {
+            lines.push(`LEJOS -> OD: ${odLejos || '-'} | OI: ${oiLejos || '-'}`);
+        }
+        if (odCerca || oiCerca) {
+            lines.push(`CERCA -> OD: ${odCerca || '-'} | OI: ${oiCerca || '-'}`);
+        }
+        if (medInput && lines.length > 0) {
+            medInput.value = lines.join('\n');
+            medInput.dispatchEvent(new Event('input'));
+        }
+    }
+
+    function appendRxTemplate(text) {
+        const medInput = document.getElementById('rxMedicationsInput');
+        if (!medInput) return;
+        const curr = medInput.value.trim();
+        medInput.value = curr ? (curr + '\n' + text) : text;
+        medInput.dispatchEvent(new Event('input'));
+        medInput.focus();
+    }
+
+    // Lectura automática del PDF descargado de RCTA usando PDF.js
+    async function extractTextFromRctaPdf(input) {
+        const statusEl = document.getElementById('rxPdfExtractStatus');
+        const medInput = document.getElementById('rxMedicationsInput');
+        const codeInput = document.getElementById('rxExternalCodeInput');
+        const diagInput = document.getElementById('rxDiagnosisInput');
+
+        if (!input.files || !input.files[0]) return;
+        const file = input.files[0];
+
+        if (!file.name.toLowerCase().endsWith('.pdf')) {
+            if (statusEl) {
+                statusEl.className = 'text-success fw-semibold d-block mt-1';
+                statusEl.innerText = 'Imagen de receta adjuntada: ' + file.name;
+            }
+            if (medInput && !medInput.value.trim()) {
+                medInput.value = 'Receta adjunta (' + file.name + ')';
+            }
+            return;
+        }
+
+        if (statusEl) {
+            statusEl.className = 'text-primary fw-semibold d-block mt-1';
+            statusEl.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Leyendo contenido del PDF de RCTA...';
+        }
+
+        try {
+            if (!window.pdfjsLib) {
+                await new Promise((resolve, reject) => {
+                    const s = document.createElement('script');
+                    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+                    s.onload = resolve;
+                    s.onerror = reject;
+                    document.head.appendChild(s);
+                });
+                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            }
+
+            const arrayBuffer = await file.arrayBuffer();
+            const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            let fullText = '';
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const content = await page.getTextContent();
+                const strings = content.items.map(item => item.str.trim()).filter(Boolean);
+                fullText += strings.join('\n') + '\n';
+            }
+
+            const lines = fullText.split('\n').map(l => l.trim()).filter(Boolean);
+
+            // Detectar N° de Receta / CUIR si viene en el PDF
+            const codeMatch = fullText.match(/(?:CUIR|Receta\s*N[°º]?|N[°º]\s*de\s*Receta|ID|Código)\s*[:#]?\s*([A-Z0-9\-]{6,40})/i);
+            if (codeMatch && codeMatch[1] && codeInput && !codeInput.value.trim()) {
+                codeInput.value = codeMatch[1].trim();
+            }
+
+            // Detectar Diagnóstico si figura en el PDF
+            const diagMatch = fullText.match(/Diagn[oó]stico\s*[:\-]?\s*([^\n]+)/i);
+            if (diagMatch && diagMatch[1] && diagInput && !diagInput.value.trim()) {
+                diagInput.value = diagMatch[1].trim();
+            }
+
+            // Extraer renglones de medicamentos / prescripción o resumen limpio del PDF
+            const cleanedLines = lines.filter(l => {
+                if (l.length < 3) return false;
+                if (/^(RCTA|www\.|http|Firma|Matr[ií]cula|Fecha|Paciente|DNI|Afiliado|Obra Social)/i.test(l)) return false;
+                return true;
+            });
+
+            if (medInput && !medInput.value.trim()) {
+                medInput.value = cleanedLines.slice(0, 10).join(' | ') || ('Receta RCTA (' + file.name + ')');
+                medInput.dispatchEvent(new Event('input'));
+            }
+
+            if (statusEl) {
+                statusEl.className = 'text-success fw-bold d-block mt-1';
+                statusEl.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>PDF de RCTA leído automáticamente. Ya podés hacer clic en Guardar.';
+            }
+        } catch (err) {
+            console.warn('No se pudo extraer texto del PDF:', err);
+            if (medInput && !medInput.value.trim()) {
+                medInput.value = 'Receta RCTA adjunta (' + file.name + ')';
+            }
+            if (statusEl) {
+                statusEl.className = 'text-success fw-semibold d-block mt-1';
+                statusEl.innerHTML = '<i class="bi bi-check-circle me-1"></i>PDF adjuntado (' + file.name + '). Ya podés guardar.';
+            }
+        }
+    }
 </script>
 @endsection

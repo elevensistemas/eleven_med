@@ -79,6 +79,16 @@ Route::get('/storage/patients/{patient}/studies/{filename}', function ($patient,
     abort(404, 'Estudio médico no encontrado.');
 });
 
+Route::get('/storage/patients/{patient}/prescriptions/{filename}', function ($patient, $filename) {
+    $prescription = \App\Models\PatientPrescription::where('patient_id', $patient)
+        ->where('file_path', 'like', "%$filename")
+        ->first();
+    if ($prescription) {
+        return app(\App\Http\Controllers\PatientPrescriptionController::class)->show($prescription);
+    }
+    abort(404, 'Receta médica no encontrada.');
+});
+
 Route::middleware('auth')->group(function () {
     Route::get('/storage/chat_attachments/{filename}', [App\Http\Controllers\MessageController::class, 'attachmentByFilename']);
     Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
@@ -127,6 +137,12 @@ Route::middleware('auth')->group(function () {
     // Surgeries specific routes
     Route::post('patients/{patient}/surgeries', [App\Http\Controllers\PatientSurgeryController::class, 'store'])->name('patient.surgeries.store');
     Route::delete('surgeries/{patientSurgery}', [App\Http\Controllers\PatientSurgeryController::class, 'destroy'])->name('surgeries.destroy');
+
+    // Digital Prescriptions (RCTA Bridge & Clinical History)
+    Route::post('patients/{patient}/prescriptions', [App\Http\Controllers\PatientPrescriptionController::class, 'store'])->name('patient.prescriptions.store');
+    Route::get('prescriptions/{patientPrescription}/view', [App\Http\Controllers\PatientPrescriptionController::class, 'show'])->name('prescriptions.show');
+    Route::get('prescriptions/{patientPrescription}/download', [App\Http\Controllers\PatientPrescriptionController::class, 'download'])->name('prescriptions.download');
+    Route::delete('prescriptions/{patientPrescription}', [App\Http\Controllers\PatientPrescriptionController::class, 'destroy'])->name('prescriptions.destroy');
 
     // Phase 20: Global Omnibar Search
     Route::get('/global-search', [App\Http\Controllers\PatientController::class, 'globalSearch'])->name('global.search');

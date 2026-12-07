@@ -172,4 +172,9 @@ class Patient extends Model
     {
         return $this->hasMany(PatientComment::class)->latest();
     }
+
+    public function prescriptions(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(PatientPrescription::class)->orderByDesc('prescription_date')->orderByDesc('id');
+    }
 }

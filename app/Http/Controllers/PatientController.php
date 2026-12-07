@@ -207,6 +207,9 @@ class PatientController extends Controller
             \App\Models\Appointment::where('patient_id', $duplicate->id)->update(['patient_id' => $primary->id]);
             \App\Models\PatientAssignment::where('patient_id', $duplicate->id)->update(['patient_id' => $primary->id]);
             \App\Models\PatientComment::where('patient_id', $duplicate->id)->update(['patient_id' => $primary->id]);
+            if (\Illuminate\Support\Facades\Schema::hasTable('patient_prescriptions')) {
+                \App\Models\PatientPrescription::where('patient_id', $duplicate->id)->update(['patient_id' => $primary->id]);
+            }
 
             // Completar campos vacíos de la ficha principal con los datos de la duplicada
             foreach (['phone', 'email', 'obra_social', 'plan', 'affiliate_number', 'address', 'profession', 'recommendation'] as $field) {
@@ -280,7 +283,11 @@ class PatientController extends Controller
         $this->pushToRecent($patient);
 
         // Load relationships like director, appointments, studies later
-        $patient->load(['director', 'studies.uploader', 'assignments.doctor', 'surgeries.doctor', 'visits.doctor', 'appointments.doctor', 'comments.user']);
+        $relations = ['director', 'studies.uploader', 'assignments.doctor', 'surgeries.doctor', 'visits.doctor', 'appointments.doctor', 'comments.user'];
+        if (\Illuminate\Support\Facades\Schema::hasTable('patient_prescriptions')) {
+            $relations[] = 'prescriptions.doctor';
+        }
+        $patient->load($relations);
         $doctors = \App\Models\User::role('médico')->get();
         return view('patients.show', compact('patient', 'doctors'));
     }
@@ -523,6 +530,11 @@ class PatientController extends Controller
         $validated = $request->validate([
             'recommendation' => 'nullable|string|max:255',
             'medical_notes' => 'nullable|string',
+            'cuil' => 'nullable|string|max:30',
+            'gender' => 'nullable|string|max:20',
+            'affiliate_number' => 'nullable|string|max:255',
+            'obra_social' => 'nullable|string|max:255',
+            'plan' => 'nullable|string|max:255',
         ]);
 
         if ($request->has('recommendation')) {
@@ -530,6 +542,21 @@ class PatientController extends Controller
         }
         if ($request->has('medical_notes')) {
             $patient->medical_notes = $validated['medical_notes'];
+        }
+        if ($request->has('cuil') && \Illuminate\Support\Facades\Schema::hasColumn('patients', 'cuil')) {
+            $patient->cuil = $validated['cuil'];
+        }
+        if ($request->has('gender') && \Illuminate\Support\Facades\Schema::hasColumn('patients', 'gender')) {
+            $patient->gender = $validated['gender'];
+        }
+        if ($request->has('affiliate_number')) {
+            $patient->affiliate_number = $validated['affiliate_number'];
+        }
+        if ($request->has('obra_social')) {
+            $patient->obra_social = $validated['obra_social'];
+        }
+        if ($request->has('plan')) {
+            $patient->plan = $validated['plan'];
         }
         $patient->save();
 
