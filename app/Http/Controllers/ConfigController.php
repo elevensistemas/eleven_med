@@ -3,9 +3,9 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use App\Models\Patient;
+use Carbon\Carbon;
 
 class ConfigController extends Controller
 {
@@ -15,7 +15,7 @@ class ConfigController extends Controller
     public function index()
     {
         $obrasSociales = \App\Models\ObraSocial::orderBy('name')->get();
-        
+
         // Cargar Memorias de IA
         $aiMemories = [];
         $memoryDir = storage_path('app/ai_memory');
@@ -31,28 +31,27 @@ class ConfigController extends Controller
                         if (file_exists($chatPath)) {
                             $chatContent = json_decode(file_get_contents($chatPath), true) ?? [];
                         }
-                        
+
                         $aiMemories[] = [
                             'user' => $user,
                             'content' => file_get_contents($file->getPathname()),
-                            'chat_history' => array_reverse($chatContent), // Reverse to show newest first or newest at bottom
+                            'chat_history' => array_reverse($chatContent),
                             'size' => round($file->getSize() / 1024, 2) . ' KB',
-                            'last_modified' => \Carbon\Carbon::createFromTimestamp($file->getMTime())->format('d/m/Y H:i')
+                            'last_modified' => Carbon::createFromTimestamp($file->getMTime())->format('d/m/Y H:i')
                         ];
                     }
                 }
             }
         }
-        
-        // Cargar chats de usuarios que quizas NO tengan memoria RAG pero sí tengan chats
+
+        // Cargar chats de usuarios que quizás NO tengan memoria RAG pero sí tengan chats
         $chatDir = storage_path('app/ai_chats');
         if (file_exists($chatDir)) {
             $files = \Illuminate\Support\Facades\File::files($chatDir);
             foreach ($files as $file) {
                 if (preg_match('/^(\d+)_chat\.json$/', $file->getFilename(), $matches)) {
                     $userId = $matches[1];
-                    // Si ya está en aiMemories, lo salteamos
-                    if (!collect($aiMemories)->contains(function($m) use ($userId) { return $m['user']->id == $userId; })) {
+                    if (!collect($aiMemories)->contains(fn($m) => $m['user']->id == $userId)) {
                         $user = \App\Models\User::find($userId);
                         if ($user) {
                             $aiMemories[] = [
@@ -60,7 +59,7 @@ class ConfigController extends Controller
                                 'content' => 'Ninguna regla o preferencia personal guardada todavía.',
                                 'chat_history' => array_reverse(json_decode(file_get_contents($file->getPathname()), true) ?? []),
                                 'size' => round($file->getSize() / 1024, 2) . ' KB',
-                                'last_modified' => \Carbon\Carbon::createFromTimestamp($file->getMTime())->format('d/m/Y H:i')
+                                'last_modified' => Carbon::createFromTimestamp($file->getMTime())->format('d/m/Y H:i')
                             ];
                         }
                     }
@@ -70,7 +69,49 @@ class ConfigController extends Controller
 
         $systemSettings = Patient::getSystemSettings();
         $nextPatientNumber = Patient::nextCorrelativeNumber();
-        return view('config.index', compact('obrasSociales', 'aiMemories', 'systemSettings', 'nextPatientNumber'));
+
+        // Detectar fichas ficticias de prueba (Pirulo, Rompebolas o numeradas >= 3000 de test inicial)
+        $testPatientsCount = $this->getTestPatientsQuery()->count();
+
+        return view('config.index', compact('obrasSociales', 'aiMemories', 'systemSettings', 'nextPatientNumber', 'testPatientsCount'));
+    }
+
+    /**
+     * Identifica únicamente fichas ficticias creadas durante pruebas iniciales (ej. Juan Pirulo, María Rompebolas).
+     */
+    protected function getTestPatientsQuery()
+    {
+        return Patient::where(function ($q) {
+            $q->whereIn('dni', ['34235490', '98989898'])
+              ->orWhere('last_name', 'like', '%Rompebolas%')
+              ->orWhere('last_name', 'like', '%Pirulo%');
+        });
+    }
+
+    /**
+     * Elimina de forma segura las fichas ficticias de prueba antes o después de integrar la base real del Viejo Eleven.
+     */
+    public function purgeTestPatients()
+    {
+        if (!auth()->user() || !auth()->user()->hasRole('administrador')) {
+            abort(403, 'Solo los Administradores pueden limpiar los datos de prueba.');
+        }
+
+        $testPatients = $this->getTestPatientsQuery()->get();
+        $count = $testPatients->count();
+        foreach ($testPatients as $tp) {
+            \App\Models\Visit::where('patient_id', $tp->id)->delete();
+            \App\Models\PatientSurgery::where('patient_id', $tp->id)->delete();
+            \App\Models\PatientStudy::where('patient_id', $tp->id)->delete();
+            \App\Models\Appointment::where('patient_id', $tp->id)->delete();
+            \App\Models\PatientAssignment::where('patient_id', $tp->id)->delete();
+            $tp->delete();
+        }
+
+        return back()->with('success', $count > 0
+            ? "Se eliminaron {$count} fichas ficticias de prueba (Pirulo / Rompebolas) con sus consultas de ejemplo, conservando intactos los pacientes reales."
+            : "No quedan fichas ficticias de prueba para borrar."
+        );
     }
 
     /**
@@ -80,15 +121,64 @@ class ConfigController extends Controller
     {
         $memoryFilePath = storage_path('app/ai_memory/' . $user->id . '_memory.txt');
         $chatFilePath = storage_path('app/ai_chats/' . $user->id . '_chat.json');
-        
+
         if (file_exists($memoryFilePath)) {
             unlink($memoryFilePath);
         }
         if (file_exists($chatFilePath)) {
             unlink($chatFilePath);
         }
-        
+
         return back()->with('success', 'Memoria y Chat IA vaciados para el usuario: ' . $user->name);
+    }
+
+    /**
+     * Limpia bytes inválidos UTF-8 y caracteres de control prohibidos en XML 1.0 / Excel.
+     */
+    protected function sanitizeExcelString(?string $value): string
+    {
+        if ($value === null || $value === '') {
+            return '';
+        }
+        $str = (string)$value;
+        if (function_exists('iconv')) {
+            $converted = @iconv('UTF-8', 'UTF-8//IGNORE', $str);
+            if ($converted !== false) {
+                $str = $converted;
+            }
+        }
+        $str = str_replace(["\r\n", "\r"], "\n", $str);
+        // Strip all characters outside XML 1.0 legal Unicode ranges
+        $str = preg_replace('/[^\x09\x0A\x0D\x20-\x{D7FF}\x{E000}-\x{FFFD}]/u', '', $str) ?? '';
+        // Excel max cell text length is 32,767 characters
+        if (mb_strlen($str, 'UTF-8') > 32700) {
+            $str = mb_substr($str, 0, 32700, 'UTF-8') . '...';
+        }
+        return trim($str);
+    }
+
+    /**
+     * Convierte una instancia Carbon a número de serie nativo de Excel (epoch 1899-12-30).
+     */
+    protected function toExcelSerialDate($dateValue, bool $includeTime = false): ?float
+    {
+        if (empty($dateValue)) {
+            return null;
+        }
+        try {
+            $dt = $dateValue instanceof Carbon ? $dateValue : Carbon::parse($dateValue);
+            $year = (int)$dt->format('Y');
+            if ($year < 1901 || $year > 2100) {
+                return null;
+            }
+            $h = $includeTime ? (int)$dt->format('H') : 0;
+            $i = $includeTime ? (int)$dt->format('i') : 0;
+            $s = $includeTime ? (int)$dt->format('s') : 0;
+            $utcTs = gmmktime($h, $i, $s, (int)$dt->format('n'), (int)$dt->format('j'), $year);
+            return round(($utcTs / 86400.0) + 25569.0, 8);
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     /**
@@ -96,29 +186,37 @@ class ConfigController extends Controller
      */
     public function exportPatientsToExcel()
     {
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+
         $headers = [
-            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
-            'Content-type'        => 'text/csv; charset=UTF-8',
-            'Content-Disposition' => 'attachment; filename=Pacientes_Historia_Completa_' . date('Ymd_His') . '.csv',
+            'Cache-Control'       => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Content-Type'        => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="Pacientes_Historia_Completa_' . date('Ymd_His') . '.csv"',
             'Expires'             => '0',
-            'Pragma'              => 'public'
+            'Pragma'              => 'no-cache'
         ];
 
-        $patients = Patient::with(['visits.doctor', 'surgeries.doctor', 'studies'])->orderBy('last_name')->get();
+        $patients = Patient::with(['visits.doctor', 'surgeries.doctor', 'studies'])
+            ->orderBy('last_name')
+            ->orderBy('first_name')
+            ->get();
 
-        $callback = function() use ($patients) {
+        $callback = function () use ($patients) {
             $file = fopen('php://output', 'w');
-            
+
             // BOM UTF-8 para lectura directa en Excel (Windows y Mac)
             fputs($file, "\xEF\xBB\xBF");
-            
+
             fputcsv($file, [
-                'Nro Carpeta',
-                'ID',
+                'Nro Paciente',
+                'ID Interno',
                 'DNI',
                 'Apellido',
                 'Nombre',
-                'Fecha Nacimiento',
+                'Sexo',
+                'Fecha Nacimiento (AAAA-MM-DD)',
                 'Edad',
                 'Obra Social / Cobertura',
                 'Plan',
@@ -129,20 +227,24 @@ class ConfigController extends Controller
                 'Direccion',
                 'Profesion',
                 'Condicion IVA',
-                'Consultas Completas (Fecha, Medico, Motivo, Diagnostico, PIO, BMC, OBI, Anteojos/AV OD-OI Lejos/Cerca, Antecedentes y Medicacion)',
-                'Cirugias (Fecha, Ojo OD/OI, Procedimiento/LIO y Cirujano)',
+                'Cant. Consultas',
+                'Fecha Ultima Consulta',
+                'Consultas Completas',
+                'Cant. Cirugias',
+                'Cirugias (Fecha, Ojo OD/OI, Procedimiento y Cirujano)',
                 'Estudios Cargados',
                 'Comentarios Medicos Internos'
             ], ';');
 
             foreach ($patients as $pt) {
-                $carpeta = $pt->code ?: sprintf('%06d', $pt->id);
+                $carpeta = is_numeric($pt->code) ? (int)$pt->code : ($pt->code ?: $pt->id);
+                $sortedVisits = collect($pt->visits)->sortByDesc('created_at')->values();
+                $lastVisitDate = $sortedVisits->first()?->created_at ? $sortedVisits->first()->created_at->format('Y-m-d H:i') : '';
 
-                // Formatear todas las consultas con absolutamente todas las áreas
-                $visitsText = collect($pt->visits)->sortByDesc('created_at')->map(function ($visit) {
+                $visitsText = $sortedVisits->map(function ($visit) {
                     $date = $visit->created_at ? $visit->created_at->format('d/m/Y H:i') : '-';
                     $doc = $visit->doctor->name ?? 'Staff';
-                    $parts = ["[{$date} - Dr. {$doc}]"];
+                    $parts = ["[{$date} - {$doc}]"];
                     if ($visit->motivo_consulta) $parts[] = "Motivo: {$visit->motivo_consulta}";
                     if ($visit->diagnostico) $parts[] = "Diagnóstico: {$visit->diagnostico}";
                     if ($visit->pio) $parts[] = "PIO: {$visit->pio}";
@@ -155,54 +257,57 @@ class ConfigController extends Controller
                     if ($visit->av_od_cerca || $visit->av_oi_cerca) {
                         $parts[] = "AV/Anteojos Cerca -> OD: " . ($visit->av_od_cerca ?: '-') . " | OI: " . ($visit->av_oi_cerca ?: '-');
                     }
-                    if ($visit->antecedentes_oftalmologicos) $parts[] = "Ant. Oftalmológicos: {$visit->antecedentes_oftalmologicos}";
-                    if ($visit->tratamiento_oftalmologico) $parts[] = "Medicación/Trat. Oftalm.: {$visit->tratamiento_oftalmologico}";
-                    if ($visit->antecedentes_generales) $parts[] = "Ant. Generales: {$visit->antecedentes_generales}";
-                    if ($visit->tratamientos_generales) $parts[] = "Trat. Generales: {$visit->tratamientos_generales}";
+                    if ($visit->antecedentes_oftalmologicos) $parts[] = "Ant. Oftalm.: {$visit->antecedentes_oftalmologicos}";
+                    if ($visit->tratamiento_oftalmologico) $parts[] = "Trat.: {$visit->tratamiento_oftalmologico}";
+                    if ($visit->antecedentes_generales) $parts[] = "Ant. Grales: {$visit->antecedentes_generales}";
+                    if ($visit->tratamientos_generales) $parts[] = "Trat. Grales: {$visit->tratamientos_generales}";
                     return implode(' | ', $parts);
-                })->implode("\n\n");
+                })->implode(" || ");
 
-                // Formatear Cirugías incluyendo OJO (OD / OI), fecha, procedimiento/notas y cirujano
-                $surgeriesText = collect($pt->surgeries)->sortByDesc('surgery_date')->map(function ($surg) {
-                    $date = $surg->surgery_date ? \Carbon\Carbon::parse($surg->surgery_date)->format('d/m/Y') : '-';
+                $sortedSurgeries = collect($pt->surgeries)->sortByDesc('surgery_date')->values();
+                $surgeriesText = $sortedSurgeries->map(function ($surg) {
+                    $date = $surg->surgery_date ? Carbon::parse($surg->surgery_date)->format('d/m/Y') : '-';
                     $ojo = $surg->eye ?: 'S/E';
-                    $doc = $surg->doctor ? " (Cirujano: {$surg->doctor->name})" : '';
-                    return "[{$date}] OJO: {$ojo} | QX / Detalle: " . ($surg->notes ?: '-') . $doc;
-                })->implode("\n\n");
+                    $doc = $surg->doctor ? " ({$surg->doctor->name})" : '';
+                    return "[{$date}] OJO {$ojo}: " . ($surg->notes ?: '-') . $doc;
+                })->implode(" || ");
 
-                // Formatear Estudios
                 $studiesText = collect($pt->studies)->sortByDesc('created_at')->map(function ($st) {
                     $date = $st->created_at ? $st->created_at->format('d/m/Y') : '-';
-                    return "[{$date}] " . ($st->study_type ?: 'Estudio') . ": " . ($st->original_name ?: '') . ($st->notes ? " ({$st->notes})" : '');
+                    return "[{$date}] " . ($st->study_type ?: 'Estudio') . ": " . ($st->original_name ?: '');
                 })->implode(" | ");
 
-                $age = $pt->date_of_birth ? \Carbon\Carbon::parse($pt->date_of_birth)->age . ' años' : 'S/D';
-                $dob = $pt->date_of_birth ? \Carbon\Carbon::parse($pt->date_of_birth)->format('d/m/Y') : 'S/D';
+                $age = $pt->date_of_birth ? Carbon::parse($pt->date_of_birth)->age : '';
+                $dob = $pt->date_of_birth ? Carbon::parse($pt->date_of_birth)->format('Y-m-d') : '';
 
                 fputcsv($file, [
                     $carpeta,
                     $pt->id,
                     $pt->dni,
-                    $pt->last_name,
-                    $pt->first_name,
+                    $this->sanitizeExcelString($pt->last_name),
+                    $this->sanitizeExcelString($pt->first_name),
+                    $this->sanitizeExcelString($pt->gender),
                     $dob,
                     $age,
-                    $pt->obra_social ?: 'Particular',
-                    $pt->plan ?: '-',
-                    $pt->affiliate_number ?: '-',
-                    $pt->recommendation ?: '-',
-                    $pt->phone ?: '-',
-                    $pt->email ?: '-',
-                    $pt->address ?: '-',
-                    $pt->profession ?: '-',
-                    $pt->iva_condition ?: '-',
-                    $visitsText ?: 'Sin consultas',
-                    $surgeriesText ?: 'Sin cirugías',
-                    $studiesText ?: 'Sin estudios',
-                    $pt->medical_notes ?: ''
+                    mb_strtoupper($this->sanitizeExcelString($pt->obra_social ?: 'PARTICULAR'), 'UTF-8'),
+                    $this->sanitizeExcelString($pt->plan),
+                    $this->sanitizeExcelString($pt->affiliate_number),
+                    $this->sanitizeExcelString($pt->recommendation),
+                    $this->sanitizeExcelString($pt->phone),
+                    $this->sanitizeExcelString($pt->email),
+                    $this->sanitizeExcelString($pt->address),
+                    $this->sanitizeExcelString($pt->profession),
+                    $this->sanitizeExcelString($pt->iva_condition),
+                    $sortedVisits->count(),
+                    $lastVisitDate,
+                    $this->sanitizeExcelString($visitsText),
+                    $sortedSurgeries->count(),
+                    $this->sanitizeExcelString($surgeriesText),
+                    $this->sanitizeExcelString($studiesText),
+                    $this->sanitizeExcelString($pt->medical_notes),
                 ], ';');
             }
-            
+
             fclose($file);
         };
 
@@ -210,51 +315,92 @@ class ConfigController extends Controller
     }
 
     /**
-     * Genera un Backup Clínico Completo en formato Excel Nativo Multi-Hoja (.xlsx)
-     * 100% compatible con doble clic en macOS (Apple Numbers / Excel) y Windows (Excel).
+     * Genera un Backup Clínico Completo en formato Excel Nativo Multi-Hoja (.xlsx) 100% ECMA-376:
+     * - Con SharedStrings, estilos completos válidos (sin cartel de reparación en Mac/Windows ni aviso de Word).
+     * - Con números y fechas reales de Excel + AutoFilter en todas las hojas para ordenar cualquier columna perfectamente.
      */
     public function exportFullBackupXlsx()
     {
-        $patients = Patient::orderBy('last_name')->get();
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+
+        $patients = Patient::with(['visits', 'surgeries'])->orderBy('last_name')->orderBy('first_name')->get();
         $visits = \App\Models\Visit::with(['patient', 'doctor'])->orderBy('created_at', 'desc')->get();
         $surgeries = \App\Models\PatientSurgery::with(['patient', 'doctor'])->orderBy('surgery_date', 'desc')->get();
         $appointments = \App\Models\Appointment::with(['patient', 'doctor'])->orderBy('date', 'desc')->orderBy('time', 'desc')->get();
         $assignments = \App\Models\PatientAssignment::with(['patient', 'doctor'])->orderBy('created_at', 'desc')->get();
 
-        // Hoja 1: Pacientes y Coberturas
+        $mkInt = fn($v) => ($v !== null && $v !== '' && is_numeric($v)) ? ['t' => 'int', 'v' => (int)$v] : null;
+        $mkNumOrStr = function ($v) {
+            $clean = trim((string)($v ?? ''));
+            if ($clean === '') return null;
+            // Si es un número puro sin ceros a la izquierda significativos (ej. N° Paciente o DNI), guardarlo como número para ordenar perfecto
+            if (preg_match('/^[1-9]\d{0,11}$/', $clean) || $clean === '0') {
+                return ['t' => 'int', 'v' => (int)$clean];
+            }
+            return ['t' => 'str', 'v' => $this->sanitizeExcelString($clean)];
+        };
+        $mkStr = function ($v) {
+            $clean = $this->sanitizeExcelString($v);
+            return $clean === '' ? null : ['t' => 'str', 'v' => $clean];
+        };
+        $mkDate = function ($v, bool $withTime = false) {
+            $serial = $this->toExcelSerialDate($v, $withTime);
+            return $serial !== null ? ['t' => $withTime ? 'datetime' : 'date', 'v' => $serial] : null;
+        };
+
+        // Hoja 1: Pacientes y Coberturas (Todos los pacientes con contadores y última consulta ordenables)
         $sheet1 = [[
-            'Nro Carpeta', 'ID', 'DNI', 'Apellido', 'Nombre', 'Fecha Nacimiento', 'Edad',
-            'Obra Social / Cobertura', 'Plan', 'Nro Cobertura / Afiliado', 'Derivado / Recomendado por',
-            'Teléfono', 'Email', 'Dirección', 'Profesión', 'Condición IVA', 'Nro Siniestro',
+            'Nro Paciente', 'ID Interno', 'DNI', 'Apellido', 'Nombre', 'Sexo', 'Fecha Nacimiento', 'Edad',
+            'Obra Social / Cobertura', 'Plan', 'Nro Cobertura / Afiliado', 'Cant. Consultas', 'Última Consulta',
+            'Último Diagnóstico', 'Cant. Cirugías', 'Derivado / Recomendado por',
+            'Teléfono', 'Email', 'Dirección', 'Profesión', 'Condición IVA',
             'Comentarios Médicos (Internos)', 'Fecha Alta Ficha'
         ]];
         foreach ($patients as $p) {
+            $pVisits = collect($p->visits)->sortByDesc('created_at')->values();
+            $lastVisit = $pVisits->first();
+            $pSurgeriesCount = collect($p->surgeries)->count();
+            $carpetaVal = ($p->code !== null && trim((string)$p->code) !== '') ? trim((string)$p->code) : (string)$p->id;
+            $ageVal = null;
+            if (!empty($p->date_of_birth)) {
+                try {
+                    $a = Carbon::parse($p->date_of_birth)->age;
+                    if ($a >= 0 && $a <= 120) $ageVal = $a;
+                } catch (\Throwable $e) {}
+            }
+
             $sheet1[] = [
-                $p->code ?: sprintf('%06d', $p->id),
-                (string)$p->id,
-                (string)($p->dni ?? ''),
-                (string)($p->last_name ?? ''),
-                (string)($p->first_name ?? ''),
-                $p->date_of_birth ? \Carbon\Carbon::parse($p->date_of_birth)->format('d/m/Y') : '',
-                $p->date_of_birth ? (string)\Carbon\Carbon::parse($p->date_of_birth)->age : '',
-                (string)($p->obra_social ?: 'Particular'),
-                (string)($p->plan ?? ''),
-                (string)($p->affiliate_number ?? ''),
-                (string)($p->recommendation ?? ''),
-                (string)($p->phone ?? ''),
-                (string)($p->email ?? ''),
-                (string)($p->address ?? ''),
-                (string)($p->profession ?? ''),
-                (string)($p->iva_condition ?? ''),
-                (string)($p->nro_siniestro ?? ''),
-                (string)($p->medical_notes ?? ''),
-                $p->created_at ? $p->created_at->format('d/m/Y H:i') : '',
+                $mkNumOrStr($carpetaVal),
+                $mkInt($p->id),
+                $mkNumOrStr($p->dni),
+                $mkStr($p->last_name),
+                $mkStr($p->first_name),
+                $mkStr($p->gender),
+                $mkDate($p->date_of_birth, false),
+                $mkInt($ageVal),
+                $mkStr(mb_strtoupper(trim((string)($p->obra_social ?: 'PARTICULAR')), 'UTF-8')),
+                $mkStr($p->plan),
+                $mkStr($p->affiliate_number),
+                ['t' => 'int', 'v' => $pVisits->count()],
+                $mkDate($lastVisit?->created_at, true),
+                $mkStr($lastVisit?->diagnostico),
+                ['t' => 'int', 'v' => $pSurgeriesCount],
+                $mkStr($p->recommendation),
+                $mkStr($p->phone),
+                $mkStr($p->email),
+                $mkStr($p->address),
+                $mkStr($p->profession),
+                $mkStr($p->iva_condition),
+                $mkStr($p->medical_notes),
+                $mkDate($p->created_at, true),
             ];
         }
 
-        // Hoja 2: Consultas Completas (con PIO, Anteojos/AV, BMC, OBI, Antecedentes y Tratamientos)
+        // Hoja 2: Consultas Completas
         $sheet2 = [[
-            'ID Consulta', 'Fecha y Hora', 'Nro Carpeta', 'DNI', 'Paciente', 'Obra Social', 'Nro Cobertura',
+            'ID Consulta', 'Fecha y Hora', 'Nro Paciente', 'DNI', 'Apellido y Nombre', 'Obra Social', 'Nro Cobertura',
             'Médico Actuante', 'Estado', 'Motivo de Consulta', 'Diagnóstico',
             'PIO (Presión Intraocular)', 'BMC (Biomicroscopía)', 'OBI (Oftalmoscopía)', 'Otros Hallazgos / Estudios',
             'Anteojos / AV OD Lejos', 'Anteojos / AV OI Lejos', 'Anteojos / AV OD Cerca', 'Anteojos / AV OI Cerca',
@@ -263,134 +409,255 @@ class ConfigController extends Controller
         ]];
         foreach ($visits as $v) {
             $p = $v->patient;
+            $carpetaVal = $p ? (($p->code !== null && trim((string)$p->code) !== '') ? trim((string)$p->code) : (string)$p->id) : '';
             $sheet2[] = [
-                (string)$v->id,
-                $v->created_at ? $v->created_at->format('d/m/Y H:i') : '',
-                $p ? ($p->code ?: sprintf('%06d', $p->id)) : '',
-                (string)($p->dni ?? ''),
-                $p ? ($p->last_name . ', ' . $p->first_name) : 'Paciente Eliminado',
-                (string)($p->obra_social ?? 'Particular'),
-                (string)($p->affiliate_number ?? ''),
-                (string)($v->doctor->name ?? 'Staff'),
-                $v->is_open ? 'Abierta' : 'Cerrada',
-                (string)($v->motivo_consulta ?? ''),
-                (string)($v->diagnostico ?? ''),
-                (string)($v->pio ?? ''),
-                (string)($v->bmc ?? ''),
-                (string)($v->obi ?? ''),
-                (string)($v->otros_examen ?? ''),
-                (string)($v->av_od_lejos ?? ''),
-                (string)($v->av_oi_lejos ?? ''),
-                (string)($v->av_od_cerca ?? ''),
-                (string)($v->av_oi_cerca ?? ''),
-                (string)($v->antecedentes_oftalmologicos ?? ''),
-                (string)($v->tratamiento_oftalmologico ?? ''),
-                (string)($v->antecedentes_generales ?? ''),
-                (string)($v->tratamientos_generales ?? ''),
+                $mkInt($v->id),
+                $mkDate($v->created_at, true),
+                $mkNumOrStr($carpetaVal),
+                $mkNumOrStr($p?->dni),
+                $mkStr($p ? (trim($p->last_name) . ', ' . trim($p->first_name)) : 'Paciente Eliminado'),
+                $mkStr(mb_strtoupper(trim((string)($p?->obra_social ?: 'PARTICULAR')), 'UTF-8')),
+                $mkStr($p?->affiliate_number),
+                $mkStr($v->doctor->name ?? 'Staff'),
+                $mkStr($v->is_open ? 'Abierta' : 'Cerrada'),
+                $mkStr($v->motivo_consulta),
+                $mkStr($v->diagnostico),
+                $mkStr($v->pio),
+                $mkStr($v->bmc),
+                $mkStr($v->obi),
+                $mkStr($v->otros_examen),
+                $mkStr($v->av_od_lejos),
+                $mkStr($v->av_oi_lejos),
+                $mkStr($v->av_od_cerca),
+                $mkStr($v->av_oi_cerca),
+                $mkStr($v->antecedentes_oftalmologicos),
+                $mkStr($v->tratamiento_oftalmologico),
+                $mkStr($v->antecedentes_generales),
+                $mkStr($v->tratamientos_generales),
             ];
         }
 
         // Hoja 3: Cirugías (con Ojo OD / OI explícito)
         $sheet3 = [[
             'ID Cirugía', 'Fecha Cirugía', 'Ojo Operado (OD / OI)', 'Procedimiento / LIO / Notas Quirúrgicas',
-            'Cirujano', 'Nro Carpeta', 'DNI', 'Paciente', 'Obra Social', 'Nro Cobertura'
+            'Cirujano', 'Nro Paciente', 'DNI', 'Apellido y Nombre', 'Obra Social', 'Nro Cobertura'
         ]];
         foreach ($surgeries as $s) {
             $p = $s->patient;
+            $carpetaVal = $p ? (($p->code !== null && trim((string)$p->code) !== '') ? trim((string)$p->code) : (string)$p->id) : '';
             $sheet3[] = [
-                (string)$s->id,
-                $s->surgery_date ? \Carbon\Carbon::parse($s->surgery_date)->format('d/m/Y') : '',
-                (string)($s->eye ?: 'S/E'),
-                (string)($s->notes ?? ''),
-                (string)($s->doctor->name ?? 'Staff'),
-                $p ? ($p->code ?: sprintf('%06d', $p->id)) : '',
-                (string)($p->dni ?? ''),
-                $p ? ($p->last_name . ', ' . $p->first_name) : 'Paciente Eliminado',
-                (string)($p->obra_social ?? 'Particular'),
-                (string)($p->affiliate_number ?? ''),
+                $mkInt($s->id),
+                $mkDate($s->surgery_date, false),
+                $mkStr($s->eye ?: 'S/E'),
+                $mkStr($s->notes),
+                $mkStr($s->doctor->name ?? 'Staff'),
+                $mkNumOrStr($carpetaVal),
+                $mkNumOrStr($p?->dni),
+                $mkStr($p ? (trim($p->last_name) . ', ' . trim($p->first_name)) : 'Paciente Eliminado'),
+                $mkStr(mb_strtoupper(trim((string)($p?->obra_social ?: 'PARTICULAR')), 'UTF-8')),
+                $mkStr($p?->affiliate_number),
             ];
         }
 
         // Hoja 4: Turnos y Agenda
         $sheet4 = [[
-            'ID Turno', 'Fecha', 'Hora', 'Paciente', 'DNI', 'Obra Social', 'Nro Cobertura',
-            'Médico', 'Motivo', 'Notas Secretaría', 'Estado'
+            'ID Turno', 'Fecha', 'Hora', 'Apellido y Nombre', 'DNI', 'Obra Social', 'Nro Cobertura',
+            'Médico / Agenda', 'Motivo', 'Notas Secretaría', 'Estado'
         ]];
         foreach ($appointments as $a) {
             $p = $a->patient;
             $sheet4[] = [
-                (string)$a->id,
-                $a->date ? \Carbon\Carbon::parse($a->date)->format('d/m/Y') : '',
-                $a->time ? substr($a->time, 0, 5) : '',
-                $p ? ($p->last_name . ', ' . $p->first_name) : 'Paciente Eliminado',
-                (string)($p->dni ?? ''),
-                (string)($p->obra_social ?? 'Particular'),
-                (string)($p->affiliate_number ?? ''),
-                (string)($a->doctor->name ?? ''),
-                (string)($a->reason ?? ''),
-                (string)($a->notes ?? ''),
-                (string)($a->status ?? ''),
+                $mkInt($a->id),
+                $mkDate($a->date, false),
+                $mkStr($a->time ? substr((string)$a->time, 0, 5) : ''),
+                $mkStr($p ? (trim($p->last_name) . ', ' . trim($p->first_name)) : 'Paciente Eliminado'),
+                $mkNumOrStr($p?->dni),
+                $mkStr(mb_strtoupper(trim((string)($p?->obra_social ?: 'PARTICULAR')), 'UTF-8')),
+                $mkStr($p?->affiliate_number),
+                $mkStr($a->doctor->name ?? ''),
+                $mkStr($a->reason),
+                $mkStr($a->notes),
+                $mkStr($a->status),
             ];
         }
 
         // Hoja 5: Tiempos de Sala de Espera y Atención
         $sheet5 = [[
-            'Fecha', 'Paciente', 'DNI', 'Etapa / Actividad', 'Hora Inicio', 'Hora Fin',
-            'Minutos Transcurridos', 'Médico', 'Observaciones'
+            'Fecha', 'Apellido y Nombre', 'DNI', 'Etapa / Actividad', 'Hora Inicio', 'Hora Fin',
+            'Minutos Transcurridos', 'Profesional', 'Observaciones'
         ]];
         foreach ($assignments as $as) {
             $p = $as->patient;
-            $mins = ($as->started_at && $as->ended_at) ? max(0, $as->started_at->diffInMinutes($as->ended_at)) : '';
+            $started = $as->started_at ? Carbon::parse($as->started_at) : null;
+            $ended = $as->ended_at ? Carbon::parse($as->ended_at) : null;
+            $mins = ($started && $ended) ? (int)max(0, round($started->diffInMinutes($ended))) : null;
             $sheet5[] = [
-                $as->created_at ? $as->created_at->format('d/m/Y') : '',
-                $p ? ($p->last_name . ', ' . $p->first_name) : 'Paciente Eliminado',
-                (string)($p->dni ?? ''),
-                (string)($as->event_type ?? ''),
-                $as->started_at ? $as->started_at->format('H:i') : '',
-                $as->ended_at ? $as->ended_at->format('H:i') : '',
-                (string)$mins,
-                (string)($as->doctor->name ?? ''),
-                (string)($as->notes ?? ''),
+                $mkDate($as->created_at, false),
+                $mkStr($p ? (trim($p->last_name) . ', ' . trim($p->first_name)) : 'Paciente Eliminado'),
+                $mkNumOrStr($p?->dni),
+                $mkStr($as->event_type),
+                $mkStr($started ? $started->format('H:i') : ''),
+                $mkStr($ended ? $ended->format('H:i') : ''),
+                $mkInt($mins),
+                $mkStr($as->doctor->name ?? ''),
+                $mkStr($as->notes),
             ];
         }
 
         $sheets = [
-            'Pacientes_Fichas'      => $sheet1,
-            'Consultas_Completas'   => $sheet2,
-            'Cirugias_OD_OI'        => $sheet3,
-            'Turnos_Agenda'         => $sheet4,
-            'Tiempos_Sala_Espera'   => $sheet5,
+            'Pacientes_Fichas'    => $sheet1,
+            'Consultas_Completas' => $sheet2,
+            'Cirugias_OD_OI'      => $sheet3,
+            'Turnos_Agenda'       => $sheet4,
+            'Tiempos_Sala_Espera' => $sheet5,
         ];
 
-        $tmpFile = tempnam(sys_get_temp_dir(), 'elevenmed_xlsx_');
+        $tmpBase = tempnam(sys_get_temp_dir(), 'em_xlsx_');
+        $tmpFile = $tmpBase . '.xlsx';
+        @unlink($tmpBase);
+
         $zip = new \ZipArchive();
         if ($zip->open($tmpFile, \ZipArchive::OVERWRITE | \ZipArchive::CREATE) !== true) {
             return $this->exportPatientsToExcel();
         }
 
-        // 1. [Content_Types].xml
+        $colName = function (int $colIdx): string {
+            $str = '';
+            while ($colIdx >= 0) {
+                $str = chr(65 + ($colIdx % 26)) . $str;
+                $colIdx = intdiv($colIdx, 26) - 1;
+            }
+            return $str;
+        };
+
+        // Shared Strings Table (estándar nativo de Microsoft Excel)
+        $sharedStringsMap = [];
+        $sharedStringsList = [];
+        $totalStringRefs = 0;
+        $getSharedStringIdx = function (string $text) use (&$sharedStringsMap, &$sharedStringsList, &$totalStringRefs): int {
+            $totalStringRefs++;
+            if (!array_key_exists($text, $sharedStringsMap)) {
+                $idx = count($sharedStringsList);
+                $sharedStringsMap[$text] = $idx;
+                $sharedStringsList[] = $text;
+            }
+            return $sharedStringsMap[$text];
+        };
+
+        // 1. Construir worksheets primero para poblar SharedStrings
+        $idx = 1;
+        foreach ($sheets as $_ => $rows) {
+            $rowCount = count($rows);
+            $colCount = count($rows[0] ?? []);
+            $lastColRef = $colName(max(0, $colCount - 1));
+            $dimRef = 'A1:' . $lastColRef . max(1, $rowCount);
+
+            $colWidths = array_fill(0, $colCount, 12);
+            $xmlRows = '';
+
+            foreach ($rows as $rIdx => $row) {
+                $rowNum = $rIdx + 1;
+                $xmlCells = '';
+
+                foreach ($row as $cIdx => $cell) {
+                    $ref = $colName($cIdx) . $rowNum;
+
+                    if ($rIdx === 0) {
+                        $headerText = $this->sanitizeExcelString((string)$cell);
+                        $colWidths[$cIdx] = max($colWidths[$cIdx], min(42, mb_strlen($headerText, 'UTF-8') + 5));
+                        $ssIdx = $getSharedStringIdx($headerText);
+                        $xmlCells .= '<c r="' . $ref . '" s="1" t="s"><v>' . $ssIdx . '</v></c>';
+                        continue;
+                    }
+
+                    if ($cell === null || !is_array($cell)) {
+                        // Celda genuinamente vacía: omitir nodo para que Excel ordene y filtre sin falsos blancos
+                        continue;
+                    }
+
+                    $type = $cell['t'] ?? 'str';
+                    $val = $cell['v'] ?? '';
+
+                    if ($type === 'int') {
+                        $numStr = (string)(int)$val;
+                        $colWidths[$cIdx] = max($colWidths[$cIdx], min(24, strlen($numStr) + 3));
+                        $xmlCells .= '<c r="' . $ref . '" s="2"><v>' . $numStr . '</v></c>';
+                    } elseif ($type === 'date') {
+                        $colWidths[$cIdx] = max($colWidths[$cIdx], 13);
+                        $xmlCells .= '<c r="' . $ref . '" s="3"><v>' . $val . '</v></c>';
+                    } elseif ($type === 'datetime') {
+                        $colWidths[$cIdx] = max($colWidths[$cIdx], 18);
+                        $xmlCells .= '<c r="' . $ref . '" s="4"><v>' . $val . '</v></c>';
+                    } else {
+                        $strVal = (string)$val;
+                        if ($strVal === '') continue;
+                        $firstLine = explode("\n", $strVal)[0] ?? $strVal;
+                        $colWidths[$cIdx] = max($colWidths[$cIdx], min(45, mb_strlen($firstLine, 'UTF-8') + 3));
+                        $ssIdx = $getSharedStringIdx($strVal);
+                        $xmlCells .= '<c r="' . $ref . '" s="0" t="s"><v>' . $ssIdx . '</v></c>';
+                    }
+                }
+
+                $xmlRows .= '<row r="' . $rowNum . '">' . $xmlCells . '</row>';
+            }
+
+            $colsXml = '<cols>';
+            foreach ($colWidths as $cIdx => $w) {
+                $colNum = $cIdx + 1;
+                $colsXml .= '<col min="' . $colNum . '" max="' . $colNum . '" width="' . $w . '" customWidth="1"/>';
+            }
+            $colsXml .= '</cols>';
+
+            $tabSelected = ($idx === 1) ? ' tabSelected="1"' : '';
+            $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+                . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+                . '<dimension ref="' . $dimRef . '"/>'
+                . '<sheetViews><sheetView' . $tabSelected . ' workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>'
+                . '<sheetFormatPr defaultRowHeight="15"/>'
+                . $colsXml
+                . '<sheetData>' . $xmlRows . '</sheetData>'
+                . '<autoFilter ref="' . $dimRef . '"/>'
+                . '</worksheet>';
+
+            $zip->addFromString('xl/worksheets/sheet' . $idx . '.xml', $sheetXml);
+            $idx++;
+        }
+
+        // 2. xl/sharedStrings.xml
+        $ssXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' . $totalStringRefs . '" uniqueCount="' . count($sharedStringsList) . '">';
+        foreach ($sharedStringsList as $sItem) {
+            $escaped = htmlspecialchars($sItem, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $preserve = (preg_match('/^\s|\s$|\n/', $sItem)) ? ' xml:space="preserve"' : '';
+            $ssXml .= '<si><t' . $preserve . '>' . $escaped . '</t></si>';
+        }
+        $ssXml .= '</sst>';
+        $zip->addFromString('xl/sharedStrings.xml', $ssXml);
+
+        // 3. [Content_Types].xml
         $sheetOverrides = '';
         $idx = 1;
-        foreach ($sheets as $name => $_) {
+        foreach ($sheets as $_ => $__) {
             $sheetOverrides .= '<Override PartName="/xl/worksheets/sheet' . $idx . '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
             $idx++;
         }
         $zip->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats.package.relationships+xml"/>'
+            . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             . '<Default Extension="xml" ContentType="application/xml"/>'
             . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
             . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+            . '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
             . $sheetOverrides
             . '</Types>');
 
-        // 2. _rels/.rels
+        // 4. _rels/.rels
         $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
             . '</Relationships>');
 
-        // 3. xl/workbook.xml & xl/_rels/workbook.xml.rels
+        // 5. xl/workbook.xml & xl/_rels/workbook.xml.rels
         $workbookSheets = '';
         $workbookRels = '';
         $idx = 1;
@@ -401,9 +668,11 @@ class ConfigController extends Controller
             $idx++;
         }
         $workbookRels .= '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
+        $workbookRels .= '<Relationship Id="rIdSharedStrings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>';
 
         $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="14000"/></bookViews>'
             . '<sheets>' . $workbookSheets . '</sheets>'
             . '</workbook>');
 
@@ -412,80 +681,65 @@ class ConfigController extends Controller
             . $workbookRels
             . '</Relationships>');
 
-        // 4. xl/styles.xml (Header bold + clean font for Excel & Apple Numbers)
+        // 6. xl/styles.xml (100% conforme a esquema ECMA-376 para Mac Excel, Windows Excel y Numbers)
         $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+            . '<numFmts count="2">'
+            . '<numFmt numFmtId="164" formatCode="dd/mm/yyyy"/>'
+            . '<numFmt numFmtId="165" formatCode="dd/mm/yyyy\ hh:mm"/>'
+            . '</numFmts>'
             . '<fonts count="2">'
-            . '<font><sz val="11"/><name val="Calibri"/></font>'
+            . '<font><sz val="11"/><color rgb="FF000000"/><name val="Calibri"/></font>'
             . '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>'
             . '</fonts>'
             . '<fills count="3">'
             . '<fill><patternFill patternType="none"/></fill>'
             . '<fill><patternFill patternType="gray125"/></fill>'
-            . '<fill><patternFill patternType="solid"><fgColor rgb="FF1E3C72"/></patternFill></fill>'
+            . '<fill><patternFill patternType="solid"><fgColor rgb="FF1E3C72"/><bgColor indexed="64"/></patternFill></fill>'
             . '</fills>'
             . '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
             . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
-            . '<cellXfs count="2">'
+            . '<cellXfs count="5">'
             . '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             . '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>'
+            . '<xf numFmtId="1" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+            . '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+            . '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
             . '</cellXfs>'
+            . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+            . '<dxfs count="0"/>'
             . '</styleSheet>');
-
-        // 5. Worksheets
-        $colName = function (int $colIdx): string {
-            $str = '';
-            while ($colIdx >= 0) {
-                $str = chr(65 + ($colIdx % 26)) . $str;
-                $colIdx = intdiv($colIdx, 26) - 1;
-            }
-            return $str;
-        };
-
-        $idx = 1;
-        foreach ($sheets as $_ => $rows) {
-            $xmlRows = '';
-            foreach ($rows as $rIdx => $row) {
-                $rowNum = $rIdx + 1;
-                $styleAttr = ($rIdx === 0) ? ' s="1"' : '';
-                $xmlCells = '';
-                foreach ($row as $cIdx => $cellVal) {
-                    $ref = $colName($cIdx) . $rowNum;
-                    // Strip invalid XML control chars
-                    $cleanVal = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string)$cellVal);
-                    $escaped = htmlspecialchars($cleanVal, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-                    $xmlCells .= '<c r="' . $ref . '" t="inlineStr"' . $styleAttr . '><is><t xml:space="preserve">' . $escaped . '</t></is></c>';
-                }
-                $xmlRows .= '<row r="' . $rowNum . '">' . $xmlCells . '</row>';
-            }
-            $zip->addFromString('xl/worksheets/sheet' . $idx . '.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-                . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
-                . '<sheetData>' . $xmlRows . '</sheetData>'
-                . '</worksheet>');
-            $idx++;
-        }
 
         $zip->close();
 
-        $filename = 'Backup_Completo_ElevenMed_' . date('Y-m-d_His') . '.xlsx';
+        $filename = 'Backup_CortalezziVision_' . date('Y-m-d_His') . '.xlsx';
         return response()->download($tmpFile, $filename, [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Type'  => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'        => 'no-cache',
+            'Expires'       => '0',
         ])->deleteFileAfterSend(true);
     }
 
     /**
-     * Genera y descarga una copia de seguridad íntegra de la Base de Datos (SQL nativo).
+     * Genera y descarga una copia de seguridad íntegra de la Base de Datos (SQL nativo sin error de orderBy en tablas pivote).
      */
     public function backupDatabase()
     {
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+
         $databaseName = config('database.connections.mysql.database');
         $tables = \Illuminate\Support\Facades\DB::select('SHOW TABLES');
         $keyName = 'Tables_in_' . $databaseName;
 
         $response = new StreamedResponse(function () use ($tables, $keyName, $databaseName) {
             $handle = fopen('php://output', 'w');
+            $pdo = \Illuminate\Support\Facades\DB::getPdo();
+
             fwrite($handle, "-- --------------------------------------------------------\n");
-            fwrite($handle, "-- ELEVEN MED / SISTEMA CORTALEZZI\n");
+            fwrite($handle, "-- CORTALEZZI VISIÓN / ELEVEN MED\n");
             fwrite($handle, "-- Resguardo Completo de Base de Datos\n");
             fwrite($handle, "-- Base de datos: {$databaseName}\n");
             fwrite($handle, "-- Fecha y Hora: " . date('d/m/Y H:i:s') . "\n");
@@ -497,7 +751,6 @@ class ConfigController extends Controller
             foreach ($tables as $tableObj) {
                 $tableName = $tableObj->$keyName ?? array_values((array)$tableObj)[0];
 
-                // Create table schema
                 $createRes = \Illuminate\Support\Facades\DB::select("SHOW CREATE TABLE `{$tableName}`");
                 $createSql = $createRes[0]->{'Create Table'} ?? null;
 
@@ -509,24 +762,19 @@ class ConfigController extends Controller
                     fwrite($handle, $createSql . ";\n\n");
                 }
 
-                // Dump records
                 $count = \Illuminate\Support\Facades\DB::table($tableName)->count();
                 if ($count > 0) {
                     fwrite($handle, "-- Volcado de datos para `{$tableName}` ({$count} registros)\n");
-                    
-                    \Illuminate\Support\Facades\DB::table($tableName)->chunk(200, function($rows) use ($handle, $tableName) {
-                        foreach ($rows as $row) {
-                            $rowArray = (array)$row;
-                            $columns = array_map(fn($col) => "`{$col}`", array_keys($rowArray));
-                            $values = array_map(function($val) {
-                                if (is_null($val)) return 'NULL';
-                                return "'" . addslashes((string)$val) . "'";
-                            }, array_values($rowArray));
+                    foreach (\Illuminate\Support\Facades\DB::table($tableName)->cursor() as $row) {
+                        $rowArray = (array)$row;
+                        $columns = array_map(fn($col) => "`{$col}`", array_keys($rowArray));
+                        $values = array_map(function ($val) use ($pdo) {
+                            if (is_null($val)) return 'NULL';
+                            return $pdo->quote((string)$val);
+                        }, array_values($rowArray));
 
-                            $insertSql = "INSERT INTO `{$tableName}` (" . implode(', ', $columns) . ") VALUES (" . implode(', ', $values) . ");\n";
-                            fwrite($handle, $insertSql);
-                        }
-                    });
+                        fwrite($handle, "INSERT INTO `{$tableName}` (" . implode(', ', $columns) . ") VALUES (" . implode(', ', $values) . ");\n");
+                    }
                     fwrite($handle, "\n");
                 }
             }
@@ -535,9 +783,10 @@ class ConfigController extends Controller
             fclose($handle);
         });
 
-        $filename = 'Backup_ElevenMed_' . date('Y-m-d_His') . '.sql';
-        $response->headers->set('Content-Type', 'application/sql');
+        $filename = 'Backup_CortalezziVision_' . date('Y-m-d_His') . '.sql';
+        $response->headers->set('Content-Type', 'application/sql; charset=UTF-8');
         $response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
+        $response->headers->set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
 
         return $response;
     }
@@ -555,7 +804,6 @@ class ConfigController extends Controller
             'name' => $request->name,
             'color' => $request->color ?? '#5e6ad2'
         ]);
-        // Limpiar cache potencial
         \Illuminate\Support\Facades\Cache::forget('os_color_' . md5($request->name));
         return back()->with('success', 'Obra Social / Cobertura creada exitosamente.');
     }
@@ -604,8 +852,12 @@ class ConfigController extends Controller
     public function importLegacySql(Request $request)
     {
         $request->validate([
-            'legacy_sql_file' => 'required|file|max:102400', // hasta 100 MB
+            'legacy_sql_file' => 'required|file|max:102400',
         ]);
+
+        if ($request->boolean('purge_test_first') && auth()->user() && auth()->user()->hasRole('administrador')) {
+            $this->purgeTestPatients();
+        }
 
         $tmpPath = $request->file('legacy_sql_file')->getRealPath();
         $stats = \App\Services\LegacyElevenImporter::importFullSqlDump($tmpPath, auth()->id());

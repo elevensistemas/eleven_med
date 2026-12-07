@@ -2,12 +2,12 @@
 
 namespace App\Models;
 
-// use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Spatie\Permission\Traits\HasRoles;
+
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -22,6 +22,7 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'is_active',
         'profile_photo',
     ];
 
@@ -45,6 +46,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
         ];
     }
 
@@ -59,17 +61,14 @@ class User extends Authenticatable
     }
 
     /**
-     * Get the user's avatar URL intelligently.
-     * Uses uploaded photo if present, otherwise generates an initial-based avatar.
+     * Get the user's avatar URL intelligently (compatible with shared hostings without public/storage symlink).
      */
     public function getAvatarUrlAttribute()
     {
         if ($this->profile_photo) {
-            return asset('storage/' . $this->profile_photo);
+            return url('/users/' . $this->id . '/avatar');
         }
 
-        // Determinar un color de fondo según el primer rol del sistema
-        // Default to a primary color, but we can customize later if wanted.
         return "https://ui-avatars.com/api/?name=" . urlencode($this->name) . "&background=5e6ad2&color=fff&bold=true";
     }
 }

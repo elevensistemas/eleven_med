@@ -4,15 +4,18 @@
 @section('subtitle', 'Visualiza y administra el equipo y perfiles clínicos')
 
 @section('content')
-<div class="d-flex justify-content-between align-items-center mb-4">
-    <div class="search-box">
+@php
+    $isAdmin = auth()->check() && auth()->user()->hasRole('administrador');
+@endphp
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+    <form method="GET" action="{{ route('users.index') }}" class="search-box" style="min-width: 280px;">
         <div class="input-group">
             <span class="input-group-text bg-white border-end-0 rounded-start-pill ps-3" id="searchIcon">
                 <i class="bi bi-search text-muted"></i>
             </span>
-            <input type="text" class="form-control border-start-0 rounded-end-pill py-2 shadow-sm" placeholder="Buscar por DNI, correo o nombre..." aria-label="Search">
+            <input type="text" name="q" value="{{ $q ?? '' }}" class="form-control border-start-0 rounded-end-pill py-2 shadow-sm" placeholder="Buscar por correo o nombre..." aria-label="Search">
         </div>
-    </div>
+    </form>
     <div>
         <a href="{{ route('users.create') }}" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm fw-medium d-flex align-items-center gap-2" style="background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%); border:none;">
             <i class="bi bi-person-plus-fill"></i> Nuevo Usuario
@@ -34,7 +37,10 @@
             </thead>
             <tbody>
                 @forelse($users as $user)
-                <tr>
+                @php
+                    $userActive = (bool)($user->is_active ?? true);
+                @endphp
+                <tr style="{{ !$userActive ? 'opacity: 0.68;' : '' }}">
                     <td class="ps-4 py-3">
                         <div class="d-flex align-items-center">
                             <img src="{{ $user->avatar_url }}" width="45" height="45" class="shadow-sm rounded-circle object-fit-cover">
@@ -55,36 +61,79 @@
                         @endforeach
                     </td>
                     <td class="py-3">
-                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2 rounded-pill fw-medium">
-                            <i class="bi bi-circle-fill me-1" style="font-size:0.5rem;"></i> Activo
-                        </span>
+                        @if($userActive)
+                            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-3 py-2 rounded-pill fw-medium">
+                                <i class="bi bi-circle-fill me-1" style="font-size:0.5rem;"></i> Activo
+                            </span>
+                        @else
+                            <span class="badge bg-warning bg-opacity-15 text-warning-emphasis border border-warning border-opacity-50 px-3 py-2 rounded-pill fw-bold" style="background-color: #fef3c7; color: #92400e;">
+                                <i class="bi bi-pause-circle-fill me-1"></i> Inactivo (Temporal)
+                            </span>
+                        @endif
                     </td>
                     <td class="text-end pe-4 py-3">
-                        <div class="dropdown">
-                            <button class="btn btn-light btn-sm rounded-circle p-2 shadow-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                <i class="bi bi-three-dots-vertical"></i>
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
-                                <li><a class="dropdown-item py-2" href="{{ route('users.edit', $user) }}"><i class="bi bi-pencil me-2 text-warning"></i> Editar</a></li>
-                                <li>
-                                    <form action="{{ route('users.resetPassword', $user) }}" method="POST">
-                                        @csrf
-                                        <button class="dropdown-item py-2" type="submit" onclick="return confirm('¿Restablecer la contraseña a elevenmed2026 para {{ $user->name }}?');">
-                                            <i class="bi bi-key me-2 text-info"></i> Reset Password
+                        <div class="d-inline-flex align-items-center gap-1">
+                            @if($isAdmin && auth()->id() !== $user->id)
+                                <form action="{{ route('users.toggleActive', $user) }}" method="POST" class="d-inline m-0">
+                                    @csrf
+                                    @if($userActive)
+                                        <button type="submit" class="btn btn-sm btn-outline-warning rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.76rem;" title="Inactivar temporalmente conservando su contraseña" onclick="return confirm('¿Inactivar temporalmente a {{ $user->name }}? No podrá entrar al sistema hasta que lo rehabilites, pero conservará su misma contraseña.');">
+                                            <i class="bi bi-pause-circle me-1"></i>Inactivar
                                         </button>
-                                    </form>
-                                </li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li>
-                                    <form action="{{ route('users.destroy', $user) }}" method="POST">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button class="dropdown-item py-2 text-danger" type="submit" onclick="return confirm('¿Seguro que deseas inhabilitar al usuario {{ $user->name }}?');">
-                                            <i class="bi bi-person-x me-2"></i> Inhabilitar
+                                    @else
+                                        <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.76rem;" title="Rehabilitar usuario con su misma contraseña">
+                                            <i class="bi bi-play-circle-fill me-1"></i>Rehabilitar
                                         </button>
-                                    </form>
-                                </li>
-                            </ul>
+                                    @endif
+                                </form>
+                            @endif
+
+                            <div class="dropdown">
+                                <button class="btn btn-light btn-sm rounded-circle p-2 shadow-sm" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                    <i class="bi bi-three-dots-vertical"></i>
+                                </button>
+                                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3">
+                                    <li><a class="dropdown-item py-2" href="{{ route('users.edit', $user) }}"><i class="bi bi-pencil me-2 text-warning"></i> Editar Perfil / Roles</a></li>
+                                    @if($isAdmin)
+                                        @if(auth()->id() !== $user->id)
+                                        <li>
+                                            <form action="{{ route('users.toggleActive', $user) }}" method="POST">
+                                                @csrf
+                                                @if($userActive)
+                                                    <button class="dropdown-item py-2 text-warning-emphasis fw-semibold" type="submit" onclick="return confirm('¿Inactivar temporalmente a {{ $user->name }}? Su contraseña se conservará intacta.');">
+                                                        <i class="bi bi-pause-circle-fill me-2 text-warning"></i> Inactivar temporalmente
+                                                    </button>
+                                                @else
+                                                    <button class="dropdown-item py-2 text-success fw-bold" type="submit">
+                                                        <i class="bi bi-play-circle-fill me-2 text-success"></i> Rehabilitar (misma clave)
+                                                    </button>
+                                                @endif
+                                            </form>
+                                        </li>
+                                        @endif
+                                        <li>
+                                            <form action="{{ route('users.resetPassword', $user) }}" method="POST">
+                                                @csrf
+                                                <button class="dropdown-item py-2" type="submit" onclick="return confirm('¿Restablecer la contraseña a elevenmed2026 para {{ $user->name }}?');">
+                                                    <i class="bi bi-key me-2 text-info"></i> Resetear Clave
+                                                </button>
+                                            </form>
+                                        </li>
+                                        @if(auth()->id() !== $user->id)
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li>
+                                            <form action="{{ route('users.destroy', $user) }}" method="POST">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button class="dropdown-item py-2 text-danger" type="submit" onclick="return confirm('⚠️ ATENCIÓN: Esto ELIMINARÁ definitivamente al usuario {{ $user->name }}. Si solo querés pausar su acceso conservando su contraseña, usá el botón Inactivar. ¿Eliminar definitivamente?');">
+                                                    <i class="bi bi-trash3 me-2"></i> Eliminar definitivamente
+                                                </button>
+                                            </form>
+                                        </li>
+                                        @endif
+                                    @endif
+                                </ul>
+                            </div>
                         </div>
                     </td>
                 </tr>

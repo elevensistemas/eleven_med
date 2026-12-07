@@ -478,7 +478,7 @@ body.theme-dark .cal-day.available:hover {
             <input type="hidden" id="rescheduleOriginalDate">
             <input type="hidden" id="rescheduleOriginalUid">
             <div class="modal-body p-4">
-                <div class="alert alert-info border-0 rounded-3 small py-2 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div class="alert alert-info border-0 rounded-3 small py-2 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2" style="-webkit-user-select: none; user-select: none;">
                     <span><i class="bi bi-info-circle me-1"></i> Turno actual: <strong id="rescheduleCurrentDetails">--</strong></span>
                     <div class="form-check form-switch mb-0">
                         <input class="form-check-input" type="checkbox" id="rescheduleIsOverbooked" onchange="toggleRescheduleOverbookMode()">

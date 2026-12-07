@@ -91,22 +91,42 @@
                         <i class="bi bi-arrow-left-right fs-5"></i>
                     </div>
                     <div>
-                        <h6 class="fw-bold text-dark mb-1">Integración Completa Viejo Eleven (Base + Estudios + N° Correlativo)</h6>
-                        <small class="text-muted d-block" style="line-height: 1.3;">
-                            Suba el backup <code>.SQL</code> actualizado del Viejo Eleven para integrar todas las historias completas, cirugías y registros de estudios. Los archivos pesados de imágenes/PDFs se copian por FTP en <code>/public_html/uploads/legacy_studies/</code>.
+                        <h6 class="fw-bold text-dark mb-1">Integración Completa Viejo Eleven (Base Definitiva + Estudios)</h6>
+                        <small class="text-muted d-block" style="line-height: 1.35;">
+                            Este módulo sirve para <strong>integrar toda la base histórica definitiva</strong> del Viejo Eleven sin duplicar fichas ya cargadas. Recomendamos limpiar primero los pacientes ficticios de prueba (ej. <em>Pirulo / Rompebolas</em>).
                         </small>
                     </div>
                 </div>
+
+                @if(auth()->check() && auth()->user()->hasRole('administrador') && ($testPatientsCount ?? 0) > 0)
+                <div class="d-flex justify-content-between align-items-center p-2 mb-2 rounded-3 border border-warning bg-warning bg-opacity-10">
+                    <small class="text-dark fw-semibold" style="font-size: 0.78rem;">
+                        <i class="bi bi-exclamation-circle-fill text-warning me-1"></i> Hay <strong>{{ $testPatientsCount }}</strong> ficha(s) ficticia(s) de prueba cargadas.
+                    </small>
+                    <form action="{{ route('config.purge.testPatients') }}" method="POST" class="m-0" onsubmit="return confirm('¿Eliminar las fichas ficticias de prueba (Pirulo / Rompebolas) conservando todos los pacientes reales?');">
+                        @csrf
+                        <button type="submit" class="btn btn-sm btn-warning rounded-pill px-3 py-0.5 fw-bold" style="font-size: 0.75rem;">
+                            <i class="bi bi-stars me-1"></i> Limpiar Ejemplos de Prueba
+                        </button>
+                    </form>
+                </div>
+                @endif
 
                 <!-- Subir Backup .SQL Completo -->
                 <form action="{{ route('config.import.legacySql') }}" method="POST" enctype="multipart/form-data" class="mb-3 p-2.5 bg-white rounded-3 border">
                     @csrf
                     <label class="form-label small fw-bold text-dark mb-1"><i class="bi bi-filetype-sql text-success me-1"></i> Cargar Backup Completo Viejo Eleven (.SQL)</label>
-                    <div class="d-flex gap-2 flex-wrap">
+                    <div class="d-flex gap-2 flex-wrap mb-1">
                         <input type="file" name="legacy_sql_file" accept=".sql,.txt" class="form-control form-control-sm flex-grow-1" required>
                         <button type="submit" class="btn btn-sm btn-success rounded-pill px-3 fw-bold">
-                            <i class="bi bi-cloud-upload-fill me-1"></i> Importar Todo
+                            <i class="bi bi-cloud-upload-fill me-1"></i> Integrar Todo
                         </button>
+                    </div>
+                    <div class="form-check mt-1">
+                        <input class="form-check-input" type="checkbox" name="purge_test_first" value="1" id="purgeTestFirstCheck" checked>
+                        <label class="form-check-label small text-muted" for="purgeTestFirstCheck" style="font-size: 0.74rem;">
+                            Borrar automáticamente ejemplos ficticios de prueba (<em>Pirulo / Rompebolas</em>) antes de integrar
+                        </label>
                     </div>
                 </form>
 

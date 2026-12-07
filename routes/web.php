@@ -68,7 +68,7 @@ Route::get('/run-cortalezzi-setup', function (\Illuminate\Http\Request $request)
 // Outbound Cloud Bridge for Clinic PC WhatsApp Connector (.BAT -> Hostinger without port forwarding)
 Route::post('/api/whatsapp-bridge/sync', [App\Http\Controllers\WhatsappConfigController::class, 'bridgeSync'])->withoutMiddleware('web');
 
-// Fallback direct access to patient studies to prevent Apache 403 Forbidden on shared hostings
+// Fallback direct access to patient studies and chat attachments to prevent Apache 403 Forbidden on shared hostings
 Route::get('/storage/patients/{patient}/studies/{filename}', function ($patient, $filename) {
     $study = \App\Models\PatientStudy::where('patient_id', $patient)
         ->where('file_path', 'like', "%$filename")
@@ -80,12 +80,16 @@ Route::get('/storage/patients/{patient}/studies/{filename}', function ($patient,
 });
 
 Route::middleware('auth')->group(function () {
+    Route::get('/storage/chat_attachments/{filename}', [App\Http\Controllers\MessageController::class, 'attachmentByFilename']);
     Route::get('/home', [App\Http\Controllers\HomeController::class, 'index'])->name('home');
     Route::get('/api/dashboard/chart-data', [App\Http\Controllers\HomeController::class, 'chartData'])->name('api.dashboard.chart_data');
     Route::post('/mi-perfil/cambiar-password', [App\Http\Controllers\UserController::class, 'changeOwnPassword'])->name('profile.changePassword');
+    Route::get('users/{user}/avatar', [App\Http\Controllers\UserController::class, 'avatar'])->name('users.avatar');
+    Route::post('users/{user}/toggle-active', [App\Http\Controllers\UserController::class, 'toggleActive'])->name('users.toggleActive');
     Route::resource('users', App\Http\Controllers\UserController::class);
     Route::post('users/{user}/reset-password', [App\Http\Controllers\UserController::class, 'resetPassword'])->name('users.resetPassword');
     Route::get('/configuracion', [App\Http\Controllers\ConfigController::class, 'index'])->name('config.index');
+    Route::post('/configuracion/purge-test-patients', [App\Http\Controllers\ConfigController::class, 'purgeTestPatients'])->name('config.purge.testPatients');
     Route::post('/configuracion/import-legacy-sample', [App\Http\Controllers\ConfigController::class, 'importLegacySample'])->name('config.import.legacySample');
     Route::post('/configuracion/import-legacy-sql', [App\Http\Controllers\ConfigController::class, 'importLegacySql'])->name('config.import.legacySql');
     Route::post('/configuracion/legacy-settings', [App\Http\Controllers\ConfigController::class, 'updateLegacySettings'])->name('config.legacy.settings');
@@ -165,6 +169,7 @@ Route::middleware('auth')->group(function () {
     Route::get('api/patients/{id}/habits', [App\Http\Controllers\PatientController::class, 'getHabits']);
     // Internal Chat & Real-Time Sync (Intercomunicador)
     Route::get('api/messages/poll/incoming', [App\Http\Controllers\MessageController::class, 'pollIncoming']);
+    Route::get('api/messages/{message}/attachment', [App\Http\Controllers\MessageController::class, 'attachment'])->name('messages.attachment');
     Route::get('api/messages/{user}', [App\Http\Controllers\MessageController::class, 'getHistory']);
     Route::post('api/messages', [App\Http\Controllers\MessageController::class, 'store']);
     Route::post('api/messages/read', [App\Http\Controllers\MessageController::class, 'markRead']);
@@ -187,9 +192,10 @@ Route::middleware('auth')->group(function () {
     // Duplicate Patients Detector & Merger
     Route::get('patients-duplicates', [App\Http\Controllers\PatientController::class, 'duplicates'])->name('patients.duplicates');
     Route::post('patients-duplicates/merge', [App\Http\Controllers\PatientController::class, 'mergeDuplicates'])->name('patients.duplicates.merge');
-    // Chat IT (Asistente Médico IA)
+    // Chat IT (Asistente Médico IA + Dictado por Voz Whisper)
     Route::get('/chat-it', [App\Http\Controllers\ChatItController::class, 'index'])->name('chatit.index');
     Route::post('/chat-it/ask', [App\Http\Controllers\ChatItController::class, 'ask'])->name('chatit.ask');
+    Route::post('/chat-it/transcribe', [App\Http\Controllers\ChatItController::class, 'transcribe'])->name('chatit.transcribe');
 
     // Módulo de Noticias Oftalmológicas
     Route::get('/noticias', [App\Http\Controllers\NewsController::class, 'index'])->name('news.index');

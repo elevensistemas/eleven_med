@@ -28,11 +28,34 @@ class UserController extends Controller
     /**
      * Display a listing of the users.
      */
-    public function index()
+    public function index(Request $request)
     {
         $this->ensureRolesExist();
-        $users = User::with('roles')->paginate(15);
-        return view('users.index', compact('users'));
+        $q = trim((string)$request->query('q', ''));
+        $query = User::with('roles')->orderByDesc('is_active')->orderBy('name');
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('name', 'like', "%{$q}%")
+                    ->orWhere('email', 'like', "%{$q}%");
+            });
+        }
+        $users = $query->paginate(20)->withQueryString();
+        return view('users.index', compact('users', 'q'));
+    }
+
+    /**
+     * Streams uploaded avatar directly from storage/app/public/avatars without requiring Apache public/storage symlink.
+     */
+    public function avatar(User $user)
+    {
+        if ($user->profile_photo && Storage::disk('public')->exists($user->profile_photo)) {
+            $fullPath = Storage::disk('public')->path($user->profile_photo);
+            return response()->file($fullPath, [
+                'Cache-Control' => 'public, max-age=86400',
+            ]);
+        }
+
+        return redirect("https://ui-avatars.com/api/?name=" . urlencode($user->name) . "&background=5e6ad2&color=fff&bold=true");
     }
 
     /**
@@ -76,6 +99,7 @@ class UserController extends Controller
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
+            'is_active' => true,
             'profile_photo' => $photoPath,
         ]);
 
@@ -171,16 +195,47 @@ class UserController extends Controller
     }
 
     /**
-     * Remove the specified user from storage.
+     * Inactiva o rehabilita temporalmente a un usuario sin borrarlo ni cambiar su contraseña.
+     * EXCLUSIVO para usuarios con rol Administrador.
+     */
+    public function toggleActive(User $user)
+    {
+        $authUser = auth()->user();
+        if (!$authUser || !$authUser->hasRole('administrador')) {
+            abort(403, 'Solo los Administradores tienen permiso para inactivar o rehabilitar usuarios.');
+        }
+
+        if ($user->id === $authUser->id) {
+            return back()->withErrors(['Error' => 'No podés inactivar tu propio usuario Administrador.']);
+        }
+
+        $currentlyActive = (bool)($user->is_active ?? true);
+        $user->is_active = !$currentlyActive;
+        $user->save();
+
+        if ($user->is_active) {
+            return back()->with('success', "Usuario {$user->name} rehabilitado exitosamente (conserva su misma contraseña y roles).");
+        }
+
+        return back()->with('success', "Usuario {$user->name} inactivado temporalmente. No podrá ingresar hasta que un Administrador lo rehabilite (su contraseña se mantiene intacta).");
+    }
+
+    /**
+     * Remove the specified user permanently from storage.
      */
     public function destroy(User $user)
     {
+        $authUser = auth()->user();
+        if (!$authUser || !$authUser->hasRole('administrador')) {
+            abort(403, 'Solo los Administradores pueden eliminar usuarios definitivamente.');
+        }
+
         if ($user->id === auth()->id()) {
-            return back()->withErrors(['Error' => 'No puedes inhabilitarte a ti mismo.']);
+            return back()->withErrors(['Error' => 'No puedes eliminarte a ti mismo.']);
         }
 
         $user->delete();
-        return back()->with('success', 'Usuario inhabilitado correctamente.');
+        return back()->with('success', 'Usuario eliminado definitivamente del sistema.');
     }
 
     /**
@@ -188,6 +243,11 @@ class UserController extends Controller
      */
     public function resetPassword(User $user)
     {
+        $authUser = auth()->user();
+        if (!$authUser || !$authUser->hasRole('administrador')) {
+            abort(403, 'Solo los Administradores pueden restablecer contraseñas.');
+        }
+
         $user->update([
             'password' => Hash::make('elevenmed2026')
         ]);

@@ -172,13 +172,16 @@ body.theme-dark .main-content .bg-white {
                     <h5 class="fw-bold mb-0 text-dark">Chat IA</h5>
                     <small class="text-success"><i class="bi bi-circle-fill text-success" style="font-size: 0.6rem;"></i> En línea - RAG sincronizado</small>
                 </div>
-                <div class="ms-auto d-flex gap-2 align-items-center">
+                <div class="ms-auto d-flex gap-2 align-items-center flex-wrap">
                     <input type="hidden" id="assistantSelector" value="Mariana">
-                    
-                    <button class="btn btn-primary fw-bold rounded-pill shadow d-flex align-items-center" id="marianaToggle" title="Activar Interfaz Visual">
-                        <i class="bi bi-person-video me-2"></i> Invocar Asistente
+
+                    <button type="button" class="btn btn-outline-secondary btn-sm fw-semibold rounded-pill d-flex align-items-center" id="clearAiChatBtn" title="Vaciar conversación actual">
+                        <i class="bi bi-eraser me-1"></i> Limpiar Chat
                     </button>
-                    <!-- Mantengo este hidden por compatibilidad del state isVoiceActive -->
+                    
+                    <button class="btn btn-primary btn-sm fw-bold rounded-pill shadow-sm d-flex align-items-center" id="marianaToggle" title="Activar Interfaz Visual con Voz">
+                        <i class="bi bi-person-video me-1"></i> Asistente de Voz
+                    </button>
                     <button class="d-none" id="voiceToggle"></button>
                 </div>
             </div>
@@ -247,61 +250,155 @@ body.theme-dark .main-content .bg-white {
     const micBtn = document.getElementById('micBtn');
     const voiceToggle = document.getElementById('voiceToggle');
 
-    // Voice Variables
-    let isVoiceActive = true; // Auto-play audio is ON by default
-    let wasLastMessageVoice = false; 
-    let recognition;
+    // Voice Variables (Universal Groq Whisper MediaRecorder + Web Speech Fallback para Mac Safari, iPhone y Windows)
+    let isVoiceActive = false;
+    let wasLastMessageVoice = false;
+    let mediaRecorder = null;
+    let audioChunks = [];
+    let isRecordingAudio = false;
+    let silenceTimer = null;
+    let audioContextMonitor = null;
+    let activeMicStream = null;
 
-    // Initialize Web Speech API for Dictation (Speech-to-Text)
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-    micBtn.addEventListener('click', () => {
-        if (!SpeechRecognition) {
-            alert('🎙️ Tu navegador bloquea el uso del micrófono porque el sistema no tiene un certificado HTTPS, o estás accediendo mediante una dirección IP (Ej: 192.168...). Para usar la voz, debes ingresar mediante http://localhost o tener HTTPS activo.');
-            return;
-        }
-        
-        if (!recognition) {
-            recognition = new SpeechRecognition();
-            recognition.lang = 'es-AR'; // Español Rioplatense o Genérico
-            recognition.continuous = false;
-            recognition.interimResults = false;
-
-            recognition.onstart = function() {
-                micBtn.classList.add('mic-listening');
-                chatInput.placeholder = 'Escuchando... hable ahora.';
-                wasLastMessageVoice = true; // Flag that input is coming from voice
-            };
-
-            recognition.onresult = function(event) {
-                const transcript = event.results[0][0].transcript;
-                chatInput.value = transcript;
-                // Submit form automatically after dictation
-                if(transcript.trim() !== '') {
-                    chatForm.dispatchEvent(new Event('submit'));
-                }
-            };
-
-            recognition.onerror = function(event) {
-                console.error('Error de reconocimiento:', event.error);
-                resetMicUI();
-            };
-
-            recognition.onend = function() {
-                resetMicUI();
-            };
-        }
-        
-        if(window.speechSynthesis) {
-            window.speechSynthesis.cancel(); // Silenciar al bot si está hablando
-        }
-        recognition.start();
-    });
+    function cleanupMicStream() {
+        if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+        if (audioContextMonitor) { try { audioContextMonitor.close(); } catch (e) {} audioContextMonitor = null; }
+        if (activeMicStream) { activeMicStream.getTracks().forEach(t => t.stop()); activeMicStream = null; }
+        isRecordingAudio = false;
+        resetMicUI();
+    }
 
     function resetMicUI() {
         micBtn.classList.remove('mic-listening');
-        chatInput.placeholder = 'Escribe o dicta tu consulta aquí...';
+        micBtn.innerHTML = '<i class="bi bi-mic-fill"></i>';
+        chatInput.placeholder = 'Escribe o toca el micrófono para hablar...';
     }
+
+    async function toggleVoiceDictation() {
+        if (window.speechSynthesis) {
+            window.speechSynthesis.cancel();
+        }
+
+        // Si ya está grabando, detener y enviar a transcribir
+        if (isRecordingAudio && mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+            return;
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+            alert('🎙️ Para dictar por voz asegurate de ingresar con https://elevenmed.elevensistemas.com y habilitar el permiso de Micrófono en tu navegador.');
+            return;
+        }
+
+        try {
+            activeMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            audioChunks = [];
+
+            // Detectar el formato nativo soportado (Safari Mac/iOS usa audio/mp4, Chrome/Firefox usan audio/webm)
+            let mimeOpts = {};
+            if (MediaRecorder.isTypeSupported('audio/webm;codecs=opus')) {
+                mimeOpts = { mimeType: 'audio/webm;codecs=opus' };
+            } else if (MediaRecorder.isTypeSupported('audio/mp4')) {
+                mimeOpts = { mimeType: 'audio/mp4' };
+            }
+
+            mediaRecorder = new MediaRecorder(activeMicStream, mimeOpts);
+            isRecordingAudio = true;
+            wasLastMessageVoice = true;
+            micBtn.classList.add('mic-listening');
+            micBtn.innerHTML = '<i class="bi bi-stop-fill"></i>';
+            chatInput.placeholder = '🔴 Escuchando... hablá y tocá el botón rojo (o hacé una pausa) para enviar';
+
+            // Detector automático de fin de frase (corta solo tras hablar y hacer ~1.8s de silencio)
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (AudioCtx) {
+                    audioContextMonitor = new AudioCtx();
+                    const source = audioContextMonitor.createMediaStreamSource(activeMicStream);
+                    const analyser = audioContextMonitor.createAnalyser();
+                    analyser.fftSize = 512;
+                    source.connect(analyser);
+                    const dataArr = new Uint8Array(analyser.frequencyBinCount);
+                    let spokeAtLeastOnce = false;
+                    let silentSince = Date.now();
+
+                    const checkVolume = () => {
+                        if (!isRecordingAudio) return;
+                        analyser.getByteFrequencyData(dataArr);
+                        let avg = dataArr.reduce((a, b) => a + b, 0) / dataArr.length;
+                        if (avg > 14) {
+                            spokeAtLeastOnce = true;
+                            silentSince = Date.now();
+                        } else if (spokeAtLeastOnce && (Date.now() - silentSince > 1900)) {
+                            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                                mediaRecorder.stop();
+                            }
+                            return;
+                        }
+                        requestAnimationFrame(checkVolume);
+                    };
+                    requestAnimationFrame(checkVolume);
+                }
+            } catch (e) {}
+
+            // Límite de seguridad de 25 segundos por grabación
+            silenceTimer = setTimeout(() => {
+                if (isRecordingAudio && mediaRecorder && mediaRecorder.state === 'recording') {
+                    mediaRecorder.stop();
+                }
+            }, 25000);
+
+            mediaRecorder.ondataavailable = (e) => {
+                if (e.data && e.data.size > 0) audioChunks.push(e.data);
+            };
+
+            mediaRecorder.onstop = async () => {
+                const mimeType = mediaRecorder.mimeType || 'audio/webm';
+                const ext = mimeType.includes('mp4') ? 'm4a' : (mimeType.includes('ogg') ? 'ogg' : 'webm');
+                const blob = new Blob(audioChunks, { type: mimeType });
+                cleanupMicStream();
+
+                if (blob.size < 400) return;
+
+                chatInput.placeholder = '⏳ Transcribiendo tu voz...';
+                micBtn.disabled = true;
+
+                const fd = new FormData();
+                fd.append('audio', blob, 'dictado.' + ext);
+
+                try {
+                    const res = await axios.post('{{ route("chatit.transcribe") }}', fd, {
+                        headers: {
+                            'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content'),
+                            'Content-Type': 'multipart/form-data'
+                        }
+                    });
+                    const transcript = (res.data && res.data.text) ? res.data.text.trim() : '';
+                    if (transcript !== '') {
+                        chatInput.value = transcript;
+                        chatForm.dispatchEvent(new Event('submit'));
+                    } else {
+                        chatInput.placeholder = 'No se detectó voz. Tocá el micrófono e intentá de nuevo.';
+                    }
+                } catch (err) {
+                    const msg = (err.response && err.response.data && err.response.data.error)
+                        ? err.response.data.error
+                        : 'No se pudo transcribir el audio.';
+                    alert('🎙️ ' + msg);
+                } finally {
+                    micBtn.disabled = false;
+                    resetMicUI();
+                }
+            };
+
+            mediaRecorder.start();
+        } catch (err) {
+            cleanupMicStream();
+            alert('🎙️ No se pudo acceder al micrófono. En Safari (Mac), verificá en Safari → Configuración para este sitio web → Micrófono: Permitir.');
+        }
+    }
+
+    micBtn.addEventListener('click', toggleVoiceDictation);
 
     const marianaToggle = document.getElementById('marianaToggle');
     const marianaColumn = document.getElementById('marianaColumn');
@@ -503,21 +600,37 @@ body.theme-dark .main-content .bg-white {
     let isSubmitting = false;
     let lastUserQuestion = '';
 
-    const AI_STORAGE_KEY = 'elevenmed_ai_chat_history';
-    window.aiChatHistory = JSON.parse(localStorage.getItem(AI_STORAGE_KEY)) || [];
+    const AI_STORAGE_KEY = 'elevenmed_ai_chat_history_' + {{ Auth::id() }};
+    // Limpiar automáticamente mensajes rotos antiguos de localStorage
+    let rawSavedHist = JSON.parse(localStorage.getItem(AI_STORAGE_KEY) || '[]');
+    window.aiChatHistory = Array.isArray(rawSavedHist)
+        ? rawSavedHist.filter(m => m && m.content && !String(m.content).includes('tool_use_failed') && !String(m.content).startsWith('⚠️'))
+        : [];
+
+    function renderWelcomeBubble() {
+        chatArea.innerHTML = '';
+        appendMessage("¡Hola **{{ Auth::user()->name }}**! Soy la Inteligencia Clínica y Analítica de **Cortalezzi Visión**.\n\nPodés escribirme o tocar el micrófono 🎙️ para preguntarme, por ejemplo:\n- *¿Cuántos pacientes hay en la base de datos y cómo se llaman?*\n- *¿Cuántos pacientes se operaron en noviembre y qué cirugías se hicieron?*\n- *¿Qué ojo se operó más (OD vs OI) y qué cobertura tiene más pacientes?*", false);
+    }
+
+    document.getElementById('clearAiChatBtn')?.addEventListener('click', () => {
+        window.aiChatHistory = [];
+        localStorage.removeItem(AI_STORAGE_KEY);
+        localStorage.removeItem('elevenmed_ai_chat_history');
+        renderWelcomeBubble();
+    });
 
     // Cargar historial de memoria compartida al iniciar
     document.addEventListener('DOMContentLoaded', () => {
         if (window.aiChatHistory.length > 0) {
-            // Limpiar área por si acaso
             chatArea.innerHTML = '';
             window.aiChatHistory.forEach(msg => {
-                appendMessage(msg.content, msg.role === 'user');
+                if (msg.role === 'user' || msg.role === 'assistant') {
+                    appendMessage(msg.content, msg.role === 'user');
+                }
             });
             chatArea.scrollTop = chatArea.scrollHeight;
         } else {
-            // Mensaje de bienvenida inicial
-            appendMessage("¡Hola! Soy Mariana, la Inteligencia Artificial Clínica de Eleven Med. ¿En qué puedo ayudarte hoy?", false);
+            renderWelcomeBubble();
         }
     });
 
@@ -528,7 +641,6 @@ body.theme-dark .main-content .bg-white {
             if (lastUserQuestion !== '') {
                 chatInput.value = lastUserQuestion;
             } else {
-                // Si no hay variable local, buscar en el historial la última pregunta
                 const lastMsg = window.aiChatHistory.slice().reverse().find(m => m.role === 'user');
                 if (lastMsg) chatInput.value = lastMsg.content;
             }
@@ -537,32 +649,20 @@ body.theme-dark .main-content .bg-white {
 
     chatForm.addEventListener('submit', function(e) {
         e.preventDefault();
-        
-        if (isSubmitting) return; // Prevent double taps or multiple mic events
-        
+        if (isSubmitting) return;
+
         const prompt = chatInput.value.trim();
         if (!prompt) return;
 
         isSubmitting = true;
-        lastUserQuestion = prompt; // Guardar pregunta
+        lastUserQuestion = prompt;
 
-        // User message
         appendMessage(prompt, true);
-        
-        window.aiChatHistory.push({ role: "user", content: prompt });
-        if(window.aiChatHistory.length > 20) window.aiChatHistory = window.aiChatHistory.slice(-20); // Limit context
-        localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(window.aiChatHistory));
+        const historyToSend = window.aiChatHistory.slice(-10);
 
         chatInput.value = '';
         sendBtn.disabled = true;
-        
         appendTyping();
-
-        // Extraer historial sin incluir la última pregunta porque el backend ya la anexa como "prompt"
-        // Wait! The backend appends "prompt" separately, so we just send the history without the current prompt!
-        // But we already pushed the prompt to window.aiChatHistory.
-        // So we should send slice(0, -1) as history!
-        const historyToSend = window.aiChatHistory.slice(0, -1);
 
         axios.post('{{ route("chatit.ask") }}', { 
             prompt: prompt, 
@@ -572,18 +672,15 @@ body.theme-dark .main-content .bg-white {
         })
         .then(res => {
             removeTyping();
-            
             const reply = res.data.reply;
             appendMessage(reply, false);
-            
+
+            window.aiChatHistory.push({ role: "user", content: prompt });
             window.aiChatHistory.push({ role: "assistant", content: reply });
-            if(window.aiChatHistory.length > 20) window.aiChatHistory = window.aiChatHistory.slice(-20);
+            if (window.aiChatHistory.length > 16) window.aiChatHistory = window.aiChatHistory.slice(-16);
             localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(window.aiChatHistory));
-            
-            // Hablar Respuesta IA
+
             speakText(reply);
-            
-            // Reinicio flags
             wasLastMessageVoice = false;
         })
         .catch(err => {
@@ -593,7 +690,7 @@ body.theme-dark .main-content .bg-white {
                 errorMsg = err.response.data.error;
             }
             appendMessage(`⚠️ ${errorMsg}`, false);
-            speakText('Lo siento, ha ocurrido un error de conexión con la inteligencia artificial.');
+            speakText('Lo siento, ocurrió un inconveniente momentáneo.');
             wasLastMessageVoice = false;
         })
         .finally(() => {

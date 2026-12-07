@@ -8,13 +8,10 @@
     <div class="container d-flex align-items-center justify-content-center min-vh-100 position-relative z-1">
         <div class="glass-login-card">
             <div class="login-header text-center mb-4">
-                <div class="brand-logo mb-3">
-                    <div class="eye-icon-wrapper">
-                        <i class="bi bi-eye"></i> <!-- Assumes bootstrap icons -->
-                    </div>
+                <div class="brand-logo mb-2 d-flex justify-content-center">
+                    <img src="{{ asset('images/cortalezzi-logo-dark.png') }}" alt="Cortalezzi Visión" style="max-height: 76px; max-width: 250px; width: auto; object-fit: contain;">
                 </div>
-                <h3 class="fw-bold gradient-text">SISTEMA CORTALEZZI</h3>
-                <p class="text-muted small">Gestión Clínica y Oftalmología</p>
+                <p class="text-muted small mb-0">Gestión Clínica y Oftalmología</p>
             </div>
 
             <form method="POST" action="{{ route('login') }}" class="modern-form">
