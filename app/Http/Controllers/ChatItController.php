@@ -511,6 +511,11 @@ class ChatItController extends Controller
         try {
             $res1 = $this->callGroqWithFallback($apiKey, $payload, true);
             if (!$res1['ok']) {
+                // Respaldo inteligente directo contra MySQL ante límite de cuota por minuto (429) para que JAMÁS falle al médico
+                $smartDirect = $this->answerDirectlyFromDatabase(trim($request->prompt), $user, $topDiagnosticos, $mesesEs);
+                if ($smartDirect !== null) {
+                    return response()->json(['success' => true, 'reply' => $smartDirect]);
+                }
                 if (($res1['status'] ?? 500) === 429) {
                     return response()->json(['error' => 'La IA está procesando muchas consultas simultáneas. Esperá unos segundos y volvé a enviar.'], 429);
                 }
@@ -635,14 +640,11 @@ class ChatItController extends Controller
             }
             $edadPromedio = $validAges > 0 ? round($sumAges / $validAges, 1) . ' años' : 'S/D';
 
-            $listadoPacientes = $allPatientsRows->take(60)->map(function ($p) {
+            $listadoPacientes = $allPatientsRows->take(30)->map(function ($p) {
                 $edad = $p->date_of_birth ? Carbon::parse($p->date_of_birth)->age . 'a' : 'S/D';
                 return '#' . ($p->code ?: $p->id) . ' ' . $p->last_name . ', ' . $p->first_name
-                    . ' | DNI: ' . ($p->dni ?: 'S/D')
-                    . ' | Edad: ' . $edad
-                    . ' | OS: ' . mb_strtoupper($p->obra_social ?: 'PARTICULAR', 'UTF-8')
-                    . ' | Consultas: ' . $p->visits_count
-                    . ' | Cirugías: ' . $p->surgeries_count;
+                    . ' (DNI ' . ($p->dni ?: 'S/D') . ', ' . $edad . ', ' . mb_strtoupper($p->obra_social ?: 'PARTICULAR', 'UTF-8')
+                    . ', Cons:' . $p->visits_count . ', Qx:' . $p->surgeries_count . ')';
             })->values()->toArray();
 
             // 2. Consultas
@@ -766,11 +768,10 @@ class ChatItController extends Controller
                 ? round(array_sum($intervalsAllDays) / count($intervalsAllDays), 1) . ' días promedio entre cirugías de un mismo paciente'
                 : 'Sin intervalos múltiples en el período';
 
-            $listadoCirugias = $allSurgeries->take(50)->map(function ($s) {
+            $listadoCirugias = $allSurgeries->take(25)->map(function ($s) {
                 $f = $s->surgery_date ? Carbon::parse($s->surgery_date)->format('d/m/Y') : 'S/F';
                 $pName = $s->patient ? ($s->patient->last_name . ', ' . $s->patient->first_name) : 'Paciente';
-                $doc = $s->doctor->name ?? 'Staff';
-                return "{$f} | {$pName} | Ojo: " . ($s->eye ?: 'S/E') . " | Procedimiento: " . ($s->notes ?: '-') . " | Cirujano: {$doc}";
+                return "{$f} | {$pName} | {$s->eye} | " . ($s->notes ?: '-');
             })->values()->toArray();
 
             // 4. Estudios, Tiempos y Ausentismo
@@ -978,20 +979,99 @@ class ChatItController extends Controller
     }
 
     /**
+     * Motor analítico SQL directo de respaldo instantáneo cuando Groq alcanza límite de cuota por minuto (429),
+     * garantizando respuestas clínicas exactas y cero errores para preguntas frecuentes del consultorio.
+     */
+    protected function answerDirectlyFromDatabase(string $prompt, User $user, string $topDiagnosticos, array $mesesEs): ?string
+    {
+        $q = mb_strtolower($prompt, 'UTF-8');
+
+        // Detectar mes y año mencionados en la pregunta (ej: "noviembre", "nov", "2026", "2022")
+        $detectedMonth = null;
+        foreach ([
+            'enero' => 1, 'febrero' => 2, 'marzo' => 3, 'abril' => 4, 'mayo' => 5, 'junio' => 6,
+            'julio' => 7, 'agosto' => 8, 'septiembre' => 9, 'setiembre' => 9, 'octubre' => 10,
+            'noviembre' => 11, 'nov' => 11, 'diciembre' => 12, 'dic' => 12,
+        ] as $mWord => $mNum) {
+            if (preg_match('/\b' . $mWord . '\b/u', $q)) {
+                $detectedMonth = $mNum;
+                break;
+            }
+        }
+        $detectedYear = null;
+        if (preg_match('/\b(20\d{2})\b/', $q, $ym)) {
+            $detectedYear = (int)$ym[1];
+        }
+
+        $stats = $this->executeToolCall('get_clinic_statistics', [
+            'anio' => $detectedYear ? (string)$detectedYear : '',
+            'mes'  => $detectedMonth ? (string)$detectedMonth : '',
+        ], $user, $topDiagnosticos, $mesesEs);
+
+        if (preg_match('/(operar|operad|cirug|quirurg|ojo|faco|avastin|eylea|vitre)/u', $q)) {
+            $qx = $stats['cirugias'] ?? [];
+            $periodo = ($detectedMonth ? ($mesesEs[$detectedMonth] . ($detectedYear ? " {$detectedYear}" : ' (todos los años)')) : ($detectedYear ? "año {$detectedYear}" : 'toda la base de datos'));
+            $lines = [
+                "🩺 **Análisis Quirúrgico ({$periodo}):**",
+                "- **Total de cirugías registradas:** **{$qx['total_cirugias_en_filtro']}** en **{$qx['pacientes_unicos_operados_en_filtro']} paciente(s)**.",
+                "- **Comparativa por Ojo:** {$qx['comparativa_ojos']}.",
+            ];
+            if (!empty($qx['por_mes_y_anio'])) {
+                $mParts = [];
+                foreach (array_slice($qx['por_mes_y_anio'], 0, 8, true) as $k => $v) {
+                    $mParts[] = "**{$k}**: {$v}";
+                }
+                $lines[] = "- **Desglose mensual:** " . implode(' · ', $mParts);
+            }
+            if (!empty($qx['cantidad_por_tipo_cirugia'])) {
+                $tParts = [];
+                foreach ($qx['cantidad_por_tipo_cirugia'] as $k => $v) {
+                    $tParts[] = "{$k}: **{$v}**";
+                }
+                $lines[] = "- **Tipos de procedimientos:** " . implode(', ', $tParts) . ".";
+            }
+            if (!empty($qx['detalle_cirugias_registradas'])) {
+                $lines[] = "\n**Detalle de cirugías registradas:**\n- " . implode("\n- ", array_slice($qx['detalle_cirugias_registradas'], 0, 15));
+            }
+            return implode("\n", $lines);
+        }
+
+        if (preg_match('/(cuantos pacientes|todos los pacientes|base de datos|nombre|cobertura|obra social|edad|sexo|consulta)/u', $q)) {
+            return $this->formatFallbackSummary('get_clinic_statistics', $stats);
+        }
+
+        return $this->formatFallbackSummary('get_clinic_statistics', $stats);
+    }
+
+    /**
      * Formateador de respaldo limpio en español si el segundo viaje al LLM excede cuota.
      */
     protected function formatFallbackSummary(string $funcName, array $data): string
     {
         if ($funcName === 'get_clinic_statistics') {
+            $qx = $data['cirugias'] ?? [];
             $lines = [
                 "📊 **Resumen de Base de Datos — Cortalezzi Visión**",
-                "- **Pacientes registrados:** " . ($data['total_pacientes_base_datos'] ?? 0) . " (Edad promedio: " . ($data['edad_promedio_general'] ?? 'S/D') . ")",
-                "- **Consultas en el período:** " . ($data['consultas']['total_en_filtro'] ?? 0),
-                "- **Cirugías en el período:** " . ($data['cirugias']['total_cirugias_en_filtro'] ?? 0) . " (en " . ($data['cirugias']['pacientes_unicos_operados_en_filtro'] ?? 0) . " pacientes)",
-                "- **Comparativa Ojos:** " . ($data['cirugias']['comparativa_ojos'] ?? '-'),
+                "- **Pacientes registrados:** **" . ($data['total_pacientes_base_datos'] ?? 0) . "** (Edad promedio: " . ($data['edad_promedio_general'] ?? 'S/D') . ")",
+                "- **Consultas registradas:** **" . ($data['consultas']['total_en_filtro'] ?? 0) . "**",
+                "- **Cirugías registradas:** **" . ($qx['total_cirugias_en_filtro'] ?? 0) . "** (en **" . ($qx['pacientes_unicos_operados_en_filtro'] ?? 0) . "** pacientes) — " . ($qx['comparativa_ojos'] ?? ''),
             ];
+            if (!empty($data['pacientes_y_edad_por_cobertura'])) {
+                $osParts = [];
+                foreach ($data['pacientes_y_edad_por_cobertura'] as $os => $inf) {
+                    $osParts[] = "{$os}: **{$inf['pacientes']}** (edad prom. {$inf['edad_promedio']})";
+                }
+                $lines[] = "- **Por cobertura:** " . implode(' · ', $osParts);
+            }
+            if (!empty($qx['por_mes_y_anio'])) {
+                $mParts = [];
+                foreach (array_slice($qx['por_mes_y_anio'], 0, 6, true) as $k => $v) {
+                    $mParts[] = "{$k}: {$v}";
+                }
+                $lines[] = "- **Cirugías por mes:** " . implode(' | ', $mParts);
+            }
             if (!empty($data['listado_pacientes'])) {
-                $lines[] = "\n**Pacientes:**\n- " . implode("\n- ", array_slice($data['listado_pacientes'], 0, 20));
+                $lines[] = "\n**Nómina de pacientes:**\n- " . implode("\n- ", array_slice($data['listado_pacientes'], 0, 20));
             }
             return implode("\n", $lines);
         }
