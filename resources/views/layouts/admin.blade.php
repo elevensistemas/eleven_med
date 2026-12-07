@@ -277,52 +277,91 @@
             animation: pulse-animation 2s infinite;
         }
 
-        /* LED Brand Styles (Cortalezzi Vision) */
+        /* Escenario Luminoso Institucional (Cortalezzi Visión) en Sidebar */
         .brand-container {
             display: flex;
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 1.5rem 1rem 1rem 1rem;
-            border-bottom: 1px solid rgba(0,0,0,0.03);
+            padding: 1.25rem 0.75rem 1.05rem 0.75rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
             text-align: center;
+            position: relative;
         }
-        .brand-logo-main {
-            display: flex;
+        .sidebar-logo-stage {
+            position: relative;
+            display: inline-flex;
             align-items: center;
-            gap: 12px;
-            font-size: 1.35rem;
-            font-weight: 900;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            font-family: 'Outfit', sans-serif;
-            background: linear-gradient(135deg, #b5a4ff 0%, #876dff 100%);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            filter: drop-shadow(0 0 8px rgba(181, 164, 255, 0.45));
-            line-height: 1;
+            justify-content: center;
+            padding: 4px 6px;
         }
-        .brand-subtitle-vision {
-            font-size: 0.75rem;
-            font-weight: 800;
-            letter-spacing: 6px;
-            margin-top: 4px;
-            margin-left: 6px;
-            color: #0dcaf0;
-            text-transform: uppercase;
-            animation: vision-fade 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        .sidebar-logo-halo {
+            position: absolute;
+            inset: -6px -10px;
+            background: radial-gradient(ellipse at 36% 50%, rgba(103, 232, 249, 0.32) 0%, rgba(196, 181, 253, 0.18) 52%, transparent 76%);
+            filter: blur(11px);
+            pointer-events: none;
+            z-index: 0;
+            animation: sidebarHaloBreathe 6s ease-in-out infinite;
         }
-        @keyframes vision-fade {
+        @keyframes sidebarHaloBreathe {
+            0%, 100% { opacity: 0.7; transform: scale(0.97); }
+            50% { opacity: 1; transform: scale(1.04); }
         }
-        @keyframes vision-fade {
-            0%, 100% {
-                opacity: 1;
-                text-shadow: 0 0 6px rgba(13, 202, 240, 0.7), 0 0 15px rgba(13, 202, 240, 0.4);
-            }
-            50% {
-                opacity: 0.2;
-                text-shadow: 0 0 2px rgba(13, 202, 240, 0.1);
-            }
+        .sidebar-logo-wrap {
+            position: relative;
+            z-index: 1;
+            display: inline-block;
+            line-height: 0;
+        }
+        .brand-full-logo {
+            max-height: 54px;
+            max-width: 176px;
+            width: auto;
+            object-fit: contain;
+            filter:
+                drop-shadow(0 2px 7px rgba(15, 23, 42, 0.28))
+                drop-shadow(0 0 14px rgba(125, 211, 252, 0.26));
+            transition: transform 0.25s ease, filter 0.25s ease;
+        }
+        .sidebar-logo-sheen {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            -webkit-mask-image: url('{{ asset('images/cortalezzi-logo-luminous.png') }}');
+            -webkit-mask-size: contain;
+            -webkit-mask-repeat: no-repeat;
+            -webkit-mask-position: center;
+            mask-image: url('{{ asset('images/cortalezzi-logo-luminous.png') }}');
+            mask-size: contain;
+            mask-repeat: no-repeat;
+            mask-position: center;
+            background: linear-gradient(
+                112deg,
+                transparent 0%,
+                transparent 38%,
+                rgba(255, 255, 255, 0.85) 49%,
+                rgba(165, 243, 252, 0.65) 53%,
+                transparent 64%,
+                transparent 100%
+            );
+            background-size: 240% 100%;
+            background-position: 160% 0;
+            mix-blend-mode: screen;
+            animation: sidebarLogoSweep 7.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        }
+        @keyframes sidebarLogoSweep {
+            0%, 24% { background-position: 155% 0; }
+            70%, 100% { background-position: -65% 0; }
+        }
+        .sidebar-logo-stage:hover .brand-full-logo {
+            transform: scale(1.02);
+            filter:
+                drop-shadow(0 3px 9px rgba(15, 23, 42, 0.32))
+                drop-shadow(0 0 18px rgba(125, 211, 252, 0.42));
+        }
+        body.sidebar-collapsed .sidebar .sidebar-logo-sheen {
+            display: none !important;
         }
 
         /* Vercel/Linear Style Premium Dark Mode */
@@ -629,11 +668,15 @@
     <aside class="sidebar d-flex flex-column" id="mainAppSidebar">
         <div class="brand-container position-relative">
             <div class="d-flex align-items-center justify-content-between w-100 px-1">
-                <div class="mx-auto d-flex align-items-center justify-content-center" onclick="toggleMainSidebar()" style="cursor: pointer;" title="Clic para reducir o expandir el menú principal">
-                    <img src="{{ asset('images/cortalezzi-logo-white.png') }}" alt="Cortalezzi Visión" class="brand-full-logo" style="max-height: 52px; max-width: 174px; width: auto; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0,0,0,0.18));">
-                    <img src="{{ asset('images/cortalezzi-icon-white.png') }}" alt="Cortalezzi Visión" class="brand-collapsed-icon" style="width: 36px; height: 36px; object-fit: contain; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.2));">
+                <div class="sidebar-logo-stage mx-auto" onclick="toggleMainSidebar()" style="cursor: pointer;" title="Clic para reducir o expandir el menú principal">
+                    <div class="sidebar-logo-halo"></div>
+                    <div class="sidebar-logo-wrap">
+                        <img src="{{ asset('images/cortalezzi-logo-luminous.png') }}" alt="Cortalezzi Visión" class="brand-full-logo">
+                        <div class="sidebar-logo-sheen"></div>
+                        <img src="{{ asset('images/cortalezzi-icon-luminous.png') }}" alt="Cortalezzi Visión" class="brand-collapsed-icon" style="width: 37px; height: 37px; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.28)) drop-shadow(0 0 10px rgba(125, 211, 252, 0.35));">
+                    </div>
                 </div>
-                <button type="button" class="sidebar-toggle-btn brand-wordmark ms-1" onclick="toggleMainSidebar()" title="Reducir menú a iconos" style="width: 26px; height: 26px; font-size: 0.8rem;">
+                <button type="button" class="sidebar-toggle-btn brand-wordmark ms-1" onclick="toggleMainSidebar()" title="Reducir menú a iconos" style="width: 26px; height: 26px; font-size: 0.8rem; position: relative; z-index: 2;">
                     <i class="bi bi-chevron-bar-left"></i>
                 </button>
             </div>
