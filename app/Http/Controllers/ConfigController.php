@@ -325,7 +325,13 @@ class ConfigController extends Controller
             @ob_end_clean();
         }
 
-        $patients = Patient::with(['visits', 'surgeries'])->orderBy('last_name')->orderBy('first_name')->get();
+        $patients = Patient::with(['visits.doctor', 'surgeries'])
+            ->get()
+            ->sortBy(function ($p) {
+                $c = ($p->code !== null && trim((string)$p->code) !== '') ? trim((string)$p->code) : (string)$p->id;
+                return is_numeric($c) ? (int)$c : (9000000 + (int)$p->id);
+            })
+            ->values();
         $visits = \App\Models\Visit::with(['patient', 'doctor'])->orderBy('created_at', 'desc')->get();
         $surgeries = \App\Models\PatientSurgery::with(['patient', 'doctor'])->orderBy('surgery_date', 'desc')->get();
         $appointments = \App\Models\Appointment::with(['patient', 'doctor'])->orderBy('date', 'desc')->orderBy('time', 'desc')->get();
@@ -335,7 +341,6 @@ class ConfigController extends Controller
         $mkNumOrStr = function ($v) {
             $clean = trim((string)($v ?? ''));
             if ($clean === '') return null;
-            // Si es un número puro sin ceros a la izquierda significativos (ej. N° Paciente o DNI), guardarlo como número para ordenar perfecto
             if (preg_match('/^[1-9]\d{0,11}$/', $clean) || $clean === '0') {
                 return ['t' => 'int', 'v' => (int)$clean];
             }
@@ -350,9 +355,9 @@ class ConfigController extends Controller
             return $serial !== null ? ['t' => $withTime ? 'datetime' : 'date', 'v' => $serial] : null;
         };
 
-        // Hoja 1: Pacientes y Coberturas (Todos los pacientes con contadores y última consulta ordenables)
+        // Hoja 1: Pacientes y Coberturas (Pre-ordenado numéricamente por N° Paciente de menor a mayor, sin columna ID duplicada confusa)
         $sheet1 = [[
-            'Nro Paciente', 'ID Interno', 'DNI', 'Apellido', 'Nombre', 'Sexo', 'Fecha Nacimiento', 'Edad',
+            'Nro Paciente', 'DNI', 'Apellido', 'Nombre', 'Sexo', 'Fecha Nacimiento', 'Edad',
             'Obra Social / Cobertura', 'Plan', 'Nro Cobertura / Afiliado', 'Cant. Consultas', 'Última Consulta',
             'Último Diagnóstico', 'Cant. Cirugías', 'Derivado / Recomendado por',
             'Teléfono', 'Email', 'Dirección', 'Profesión', 'Condición IVA',
@@ -373,7 +378,6 @@ class ConfigController extends Controller
 
             $sheet1[] = [
                 $mkNumOrStr($carpetaVal),
-                $mkInt($p->id),
                 $mkNumOrStr($p->dni),
                 $mkStr($p->last_name),
                 $mkStr($p->first_name),
@@ -398,22 +402,23 @@ class ConfigController extends Controller
             ];
         }
 
-        // Hoja 2: Consultas Completas
+        // Hoja 2: Consultas Completas (incluye también fichas aún sin consultas para que ningún paciente falte al ordenar por Nro Paciente)
         $sheet2 = [[
-            'ID Consulta', 'Fecha y Hora', 'Nro Paciente', 'DNI', 'Apellido y Nombre', 'Obra Social', 'Nro Cobertura',
+            'Nro Paciente', 'Fecha y Hora', 'DNI', 'Apellido y Nombre', 'Obra Social', 'Nro Cobertura',
             'Médico Actuante', 'Estado', 'Motivo de Consulta', 'Diagnóstico',
             'PIO (Presión Intraocular)', 'BMC (Biomicroscopía)', 'OBI (Oftalmoscopía)', 'Otros Hallazgos / Estudios',
             'Anteojos / AV OD Lejos', 'Anteojos / AV OI Lejos', 'Anteojos / AV OD Cerca', 'Anteojos / AV OI Cerca',
             'Antecedentes Oftalmológicos', 'Medicación / Tratamiento Oftalmológico',
-            'Antecedentes Generales', 'Tratamientos Generales'
+            'Antecedentes Generales', 'Tratamientos Generales', 'Nro Visita'
         ]];
+        $patientsWithVisitsIds = [];
         foreach ($visits as $v) {
             $p = $v->patient;
+            if ($p) $patientsWithVisitsIds[$p->id] = true;
             $carpetaVal = $p ? (($p->code !== null && trim((string)$p->code) !== '') ? trim((string)$p->code) : (string)$p->id) : '';
             $sheet2[] = [
-                $mkInt($v->id),
-                $mkDate($v->created_at, true),
                 $mkNumOrStr($carpetaVal),
+                $mkDate($v->created_at, true),
                 $mkNumOrStr($p?->dni),
                 $mkStr($p ? (trim($p->last_name) . ', ' . trim($p->first_name)) : 'Paciente Eliminado'),
                 $mkStr(mb_strtoupper(trim((string)($p?->obra_social ?: 'PARTICULAR')), 'UTF-8')),
@@ -434,7 +439,24 @@ class ConfigController extends Controller
                 $mkStr($v->tratamiento_oftalmologico),
                 $mkStr($v->antecedentes_generales),
                 $mkStr($v->tratamientos_generales),
+                $mkInt($v->id),
             ];
+        }
+        foreach ($patients as $p) {
+            if (!isset($patientsWithVisitsIds[$p->id])) {
+                $carpetaVal = ($p->code !== null && trim((string)$p->code) !== '') ? trim((string)$p->code) : (string)$p->id;
+                $sheet2[] = [
+                    $mkNumOrStr($carpetaVal),
+                    $mkDate($p->created_at, true),
+                    $mkNumOrStr($p->dni),
+                    $mkStr(trim($p->last_name) . ', ' . trim($p->first_name)),
+                    $mkStr(mb_strtoupper(trim((string)($p->obra_social ?: 'PARTICULAR')), 'UTF-8')),
+                    $mkStr($p->affiliate_number),
+                    null,
+                    $mkStr('Ficha sin consultas aún'),
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                ];
+            }
         }
 
         // Hoja 3: Cirugías (con Ojo OD / OI explícito)
@@ -766,13 +788,23 @@ class ConfigController extends Controller
 
         $zip->close();
 
+        $xlsxBytes = @file_get_contents($tmpFile);
+        @unlink($tmpFile);
+
+        if ($xlsxBytes === false || strlen($xlsxBytes) < 100) {
+            return $this->exportPatientsToExcel();
+        }
+
         $filename = 'CortalezziVision_Backup_' . date('Y-m-d_His') . '.xlsx';
-        return response()->download($tmpFile, $filename, [
-            'Content-Type'  => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
-            'Pragma'        => 'no-cache',
-            'Expires'       => '0',
-        ])->deleteFileAfterSend(true);
+        return response($xlsxBytes, 200, [
+            'Content-Type'              => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition'       => 'attachment; filename="' . $filename . '"',
+            'Content-Length'            => (string)strlen($xlsxBytes),
+            'Content-Transfer-Encoding' => 'binary',
+            'Cache-Control'             => 'no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma'                    => 'no-cache',
+            'Expires'                   => '0',
+        ]);
     }
 
     /**
