@@ -47,9 +47,12 @@
                         </small>
                     </div>
                 </div>
-                <a href="{{ route('config.backup.xlsx') }}" class="btn text-white fw-bold p-2 shadow-sm rounded-pill" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); border: none;">
+                <a href="{{ route('config.backup.xlsx') }}?v={{ time() }}" onclick="this.href='{{ route('config.backup.xlsx') }}?v=' + Date.now(); if(window.spawnToast) spawnToast('Descargando Backup Actualizado', 'Buscá en tu carpeta Descargas el archivo nuevo: <b>CortalezziVision_Backup_{{ date('Y-m-d') }}...xlsx</b>', 'check-circle-fill', 'success');" class="btn text-white fw-bold p-2 shadow-sm rounded-pill" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); border: none;">
                     <i class="bi bi-download me-1"></i> Descargar Backup Completo Multi-Hoja (.XLSX)
                 </a>
+                <small class="text-muted text-center mt-2" style="font-size: 0.74rem;">
+                    <i class="bi bi-folder-check text-primary me-1"></i> Se descarga en <em>Descargas</em> como <code>CortalezziVision_Backup_{{ date('Y-m-d') }}_...xlsx</code>
+                </small>
             </div>
 
             <!-- 2. PLANILLA PLANA CONSOLIDADA (.CSV) -->

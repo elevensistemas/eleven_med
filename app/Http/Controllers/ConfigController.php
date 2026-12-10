@@ -544,13 +544,16 @@ class ConfigController extends Controller
             return $sharedStringsMap[$text];
         };
 
-        // 1. Construir worksheets primero para poblar SharedStrings
+        // 1. Pre-construir worksheets en memoria para poblar SharedStrings y respetar el orden OPC exacto ([Content_Types].xml primero)
+        $builtWorksheets = [];
+        $definedFilterNamesXml = '';
         $idx = 1;
-        foreach ($sheets as $_ => $rows) {
+        foreach ($sheets as $sheetTitle => $rows) {
             $rowCount = count($rows);
             $colCount = count($rows[0] ?? []);
             $lastColRef = $colName(max(0, $colCount - 1));
-            $dimRef = 'A1:' . $lastColRef . max(1, $rowCount);
+            $maxRow = max(1, $rowCount);
+            $dimRef = 'A1:' . $lastColRef . $maxRow;
 
             $colWidths = array_fill(0, $colCount, 12);
             $xmlRows = '';
@@ -571,7 +574,6 @@ class ConfigController extends Controller
                     }
 
                     if ($cell === null || !is_array($cell)) {
-                        // Celda genuinamente vacía: omitir nodo para que Excel ordene y filtre sin falsos blancos
                         continue;
                     }
 
@@ -608,33 +610,32 @@ class ConfigController extends Controller
             }
             $colsXml .= '</cols>';
 
+            $autoFilterXml = '';
+            if ($maxRow > 1) {
+                $autoFilterXml = '<autoFilter ref="' . $dimRef . '"/>';
+                $safeSheetRef = htmlspecialchars(mb_substr($sheetTitle, 0, 31), ENT_XML1 | ENT_QUOTES, 'UTF-8');
+                $localSheetId = $idx - 1;
+                $definedFilterNamesXml .= '<definedName name="_xlnm._FilterDatabase" localSheetId="' . $localSheetId . '" hidden="1">'
+                    . $safeSheetRef . '!$A$1:$' . $lastColRef . '$' . $maxRow
+                    . '</definedName>';
+            }
+
             $tabSelected = ($idx === 1) ? ' tabSelected="1"' : '';
-            $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            $builtWorksheets[$idx] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
                 . '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
                 . '<dimension ref="' . $dimRef . '"/>'
                 . '<sheetViews><sheetView' . $tabSelected . ' workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews>'
-                . '<sheetFormatPr defaultRowHeight="15"/>'
+                . '<sheetFormatPr baseColWidth="10" defaultColWidth="10" defaultRowHeight="15"/>'
                 . $colsXml
                 . '<sheetData>' . $xmlRows . '</sheetData>'
-                . '<autoFilter ref="' . $dimRef . '"/>'
+                . $autoFilterXml
+                . '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>'
                 . '</worksheet>';
 
-            $zip->addFromString('xl/worksheets/sheet' . $idx . '.xml', $sheetXml);
             $idx++;
         }
 
-        // 2. xl/sharedStrings.xml
-        $ssXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-            . '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' . $totalStringRefs . '" uniqueCount="' . count($sharedStringsList) . '">';
-        foreach ($sharedStringsList as $sItem) {
-            $escaped = htmlspecialchars($sItem, ENT_XML1 | ENT_QUOTES, 'UTF-8');
-            $preserve = (preg_match('/^\s|\s$|\n/', $sItem)) ? ' xml:space="preserve"' : '';
-            $ssXml .= '<si><t' . $preserve . '>' . $escaped . '</t></si>';
-        }
-        $ssXml .= '</sst>';
-        $zip->addFromString('xl/sharedStrings.xml', $ssXml);
-
-        // 3. [Content_Types].xml
+        // 2. [Content_Types].xml (Entrada #0 del paquete OPC, igual que Microsoft Excel Desktop)
         $sheetOverrides = '';
         $idx = 1;
         foreach ($sheets as $_ => $__) {
@@ -648,32 +649,44 @@ class ConfigController extends Controller
             . '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
             . '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
             . '<Override PartName="/xl/sharedStrings.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml"/>'
+            . '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+            . '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
             . $sheetOverrides
             . '</Types>');
 
-        // 4. _rels/.rels
+        // 3. _rels/.rels
         $zip->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
             . '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+            . '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+            . '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
             . '</Relationships>');
 
-        // 5. xl/workbook.xml & xl/_rels/workbook.xml.rels
+        // 4. xl/workbook.xml & xl/_rels/workbook.xml.rels (incluyendo _xlnm._FilterDatabase requerido por Excel para Mac)
         $workbookSheets = '';
         $workbookRels = '';
+        $titlesOfPartsXml = '';
         $idx = 1;
         foreach ($sheets as $sheetTitle => $_) {
             $safeTitle = htmlspecialchars(mb_substr($sheetTitle, 0, 31), ENT_XML1 | ENT_QUOTES, 'UTF-8');
             $workbookSheets .= '<sheet name="' . $safeTitle . '" sheetId="' . $idx . '" r:id="rId' . $idx . '"/>';
             $workbookRels .= '<Relationship Id="rId' . $idx . '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' . $idx . '.xml"/>';
+            $titlesOfPartsXml .= '<vt:lpstr>' . $safeTitle . '</vt:lpstr>';
             $idx++;
         }
         $workbookRels .= '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>';
         $workbookRels .= '<Relationship Id="rIdSharedStrings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>';
 
+        $definedNamesBlock = $definedFilterNamesXml !== '' ? '<definedNames>' . $definedFilterNamesXml . '</definedNames>' : '';
+
         $zip->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+            . '<fileVersion appName="xl" lastEdited="7" lowestEdited="7" rupBuild="30625"/>'
+            . '<workbookPr/>'
             . '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="14000"/></bookViews>'
             . '<sheets>' . $workbookSheets . '</sheets>'
+            . $definedNamesBlock
+            . '<calcPr calcId="0"/>'
             . '</workbook>');
 
         $zip->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -681,12 +694,17 @@ class ConfigController extends Controller
             . $workbookRels
             . '</Relationships>');
 
-        // 6. xl/styles.xml (100% conforme a esquema ECMA-376 para Mac Excel, Windows Excel y Numbers)
+        // 5. xl/worksheets/sheet1..5.xml
+        foreach ($builtWorksheets as $wIdx => $wXml) {
+            $zip->addFromString('xl/worksheets/sheet' . $wIdx . '.xml', $wXml);
+        }
+
+        // 6. xl/styles.xml (100% conforme a Microsoft Excel Desktop Mac & Windows)
         $zip->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
             . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
             . '<numFmts count="2">'
             . '<numFmt numFmtId="164" formatCode="dd/mm/yyyy"/>'
-            . '<numFmt numFmtId="165" formatCode="dd/mm/yyyy\ hh:mm"/>'
+            . '<numFmt numFmtId="165" formatCode="dd/mm/yyyy hh:mm"/>'
             . '</numFmts>'
             . '<fonts count="2">'
             . '<font><sz val="11"/><color rgb="FF000000"/><name val="Calibri"/></font>'
@@ -708,11 +726,47 @@ class ConfigController extends Controller
             . '</cellXfs>'
             . '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             . '<dxfs count="0"/>'
+            . '<tableStyles count="0" defaultTableStyle="TableStyleMedium2" defaultPivotStyle="PivotStyleLight16"/>'
             . '</styleSheet>');
+
+        // 7. xl/sharedStrings.xml
+        $ssXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="' . $totalStringRefs . '" uniqueCount="' . count($sharedStringsList) . '">';
+        foreach ($sharedStringsList as $sItem) {
+            $escaped = htmlspecialchars($sItem, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+            $preserve = (preg_match('/^\s|\s$|\n/', $sItem)) ? ' xml:space="preserve"' : '';
+            $ssXml .= '<si><t' . $preserve . '>' . $escaped . '</t></si>';
+        }
+        $ssXml .= '</sst>';
+        $zip->addFromString('xl/sharedStrings.xml', $ssXml);
+
+        // 8. docProps/core.xml & docProps/app.xml (Metadatos oficiales de Microsoft Excel)
+        $isoNow = gmdate('Y-m-d\TH:i:s\Z');
+        $zip->addFromString('docProps/core.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+            . '<dc:creator>Cortalezzi Vision</dc:creator>'
+            . '<cp:lastModifiedBy>Cortalezzi Vision</cp:lastModifiedBy>'
+            . '<dcterms:created xsi:type="dcterms:W3CDTF">' . $isoNow . '</dcterms:created>'
+            . '<dcterms:modified xsi:type="dcterms:W3CDTF">' . $isoNow . '</dcterms:modified>'
+            . '</cp:coreProperties>');
+
+        $sheetTotalCount = count($sheets);
+        $zip->addFromString('docProps/app.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            . '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+            . '<Application>Microsoft Excel</Application>'
+            . '<DocSecurity>0</DocSecurity>'
+            . '<ScaleCrop>false</ScaleCrop>'
+            . '<HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>Worksheets</vt:lpstr></vt:variant><vt:variant><vt:i4>' . $sheetTotalCount . '</vt:i4></vt:variant></vt:vector></HeadingPairs>'
+            . '<TitlesOfParts><vt:vector size="' . $sheetTotalCount . '" baseType="lpstr">' . $titlesOfPartsXml . '</vt:vector></TitlesOfParts>'
+            . '<LinksUpToDate>false</LinksUpToDate>'
+            . '<SharedDoc>false</SharedDoc>'
+            . '<HyperlinksChanged>false</HyperlinksChanged>'
+            . '<AppVersion>16.0300</AppVersion>'
+            . '</Properties>');
 
         $zip->close();
 
-        $filename = 'Backup_CortalezziVision_' . date('Y-m-d_His') . '.xlsx';
+        $filename = 'CortalezziVision_Backup_' . date('Y-m-d_His') . '.xlsx';
         return response()->download($tmpFile, $filename, [
             'Content-Type'  => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
