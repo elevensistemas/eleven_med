@@ -15,11 +15,11 @@
     </div>
 @endif
 
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
-    <form action="{{ route('patients.index') }}" method="GET" class="d-flex align-items-center gap-2 flex-grow-1" style="max-width: 480px;">
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 gap-md-3 mb-3 mb-md-4">
+    <form action="{{ route('patients.index') }}" method="GET" class="d-flex align-items-center gap-2 flex-grow-1" style="max-width: 520px; min-width: min(100%, 260px);">
         <div class="input-group bg-white rounded-pill shadow-sm border overflow-hidden">
             <span class="input-group-text bg-transparent border-0 ps-3 text-muted"><i class="bi bi-search"></i></span>
-            <input type="text" name="search" value="{{ $search ?? '' }}" class="form-control border-0 shadow-none" placeholder="Filtrar por Apellido, DNI, Teléfono, Mail o Carpeta...">
+            <input type="text" name="search" value="{{ $search ?? '' }}" class="form-control border-0 shadow-none" placeholder="Apellido, DNI, Teléfono o N° Paciente...">
             @if(!empty($search))
                 <a href="{{ route('patients.index') }}" class="btn btn-link text-secondary text-decoration-none px-2"><i class="bi bi-x-lg"></i></a>
             @endif
@@ -27,24 +27,92 @@
         </div>
     </form>
 
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-        <a href="{{ route('patients.duplicates') }}" class="btn btn-outline-primary bg-white rounded-pill px-4 py-2 shadow-sm fw-bold d-flex align-items-center gap-2">
-            <i class="bi bi-Subtract bi-intersect"></i> Buscar Fichas Duplicadas
+    <div class="d-flex align-items-center gap-2 flex-wrap flex-grow-1 flex-md-grow-0 justify-content-end">
+        <a href="{{ route('patients.duplicates') }}" class="btn btn-outline-primary bg-white rounded-pill px-3 px-md-4 py-2 shadow-sm fw-bold d-flex align-items-center justify-content-center gap-2 flex-fill flex-sm-grow-0">
+            <i class="bi bi-intersect"></i> <span>Fichas Duplicadas</span>
         </a>
-        <a href="{{ route('patients.create') }}" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm fw-bold d-flex align-items-center gap-2" style="background: linear-gradient(135deg, #FF6B6B 0%, #C0392B 100%); border:none;">
-            <i class="bi bi-person-heart"></i> Nuevo Paciente
+        <a href="{{ route('patients.create') }}" class="btn btn-primary rounded-pill px-3 px-md-4 py-2 shadow-sm fw-bold d-flex align-items-center justify-content-center gap-2 flex-fill flex-sm-grow-0" style="background: linear-gradient(135deg, #FF6B6B 0%, #C0392B 100%); border:none;">
+            <i class="bi bi-person-heart"></i> <span>Nuevo Paciente</span>
         </a>
     </div>
 </div>
 
 <div class="modern-card p-0 rounded-4 overflow-hidden border-0 shadow-sm bg-white">
-    <div class="px-4 py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2 patient-list-header">
+    <div class="px-3 px-md-4 py-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2 patient-list-header">
         <h5 class="fw-bold mb-0 text-dark"><i class="bi bi-people-fill text-primary me-2"></i> Base de Pacientes Activos</h5>
         <span class="badge bg-white text-primary border rounded-pill px-3 py-2 shadow-sm fw-bold header-badge">
             Total: {{ $patients->total() }}
         </span>
     </div>
-    <div class="table-responsive">
+
+    <!-- VISTA TARJETAS NATIVAS PARA CELULARES (< 768px) — CERO SCROLL HORIZONTAL -->
+    <div class="d-md-none">
+        @forelse($patients as $patient)
+            @php
+                $mColors = ['#5e6ad2, #7e448b', '#00c6ff, #0072ff', '#f12711, #f5af19', '#11998e, #38ef7d'];
+                $mGrad = $mColors[$patient->id % count($mColors)];
+            @endphp
+            <div class="p-3 border-bottom patient-row" onclick="window.location='{{ route('patients.show', $patient) }}'" style="cursor: pointer;">
+                <div class="d-flex align-items-start justify-content-between gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2.5 min-w-0">
+                        @if($patient->photo_path && \Illuminate\Support\Str::startsWith($patient->photo_path, 'uploads/'))
+                            <img src="{{ asset($patient->photo_path) }}" alt="{{ $patient->first_name }}" class="rounded-circle shadow-sm flex-shrink-0" style="width: 42px; height: 42px; object-fit: cover;">
+                        @elseif($patient->photo_path && \Illuminate\Support\Facades\Storage::disk('public')->exists($patient->photo_path))
+                            <img src="{{ asset('storage/' . $patient->photo_path) }}" alt="{{ $patient->first_name }}" class="rounded-circle shadow-sm flex-shrink-0" style="width: 42px; height: 42px; object-fit: cover;">
+                        @else
+                            <div class="rounded-circle shadow-sm text-white d-flex align-items-center justify-content-center flex-shrink-0" style="width: 42px; height: 42px; background: linear-gradient(135deg, {{ $mGrad }});">
+                                <span class="fw-bold" style="font-size: 0.9rem;">{{ substr($patient->first_name, 0, 1) }}{{ substr($patient->last_name, 0, 1) }}</span>
+                            </div>
+                        @endif
+                        <div class="ms-2 min-w-0">
+                            <div class="fw-bold text-dark text-truncate" style="font-size: 0.98rem;">
+                                {{ $patient->last_name }}, {{ $patient->first_name }}
+                            </div>
+                            <div class="small text-muted d-flex align-items-center flex-wrap gap-1">
+                                <span class="fw-bold text-primary">#{{ $patient->patient_number }}</span>
+                                <span>· DNI {{ $patient->dni }}</span>
+                                @if($patient->date_of_birth)
+                                    <span>· {{ \Carbon\Carbon::parse($patient->date_of_birth)->age }} años</span>
+                                @endif
+                            </div>
+                        </div>
+                    </div>
+                    <span class="badge rounded-pill fw-bold px-2.5 py-1 flex-shrink-0" style="font-size: 0.72rem; background-color: {{ $patient->obra_social_color }}15; color: {{ $patient->obra_social_color }}; border: 1px solid {{ $patient->obra_social_color }}50;">
+                        {{ $patient->obra_social ?: 'Particular' }}
+                    </span>
+                </div>
+
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-1" onclick="event.stopPropagation();">
+                    <small class="text-muted" style="font-size: 0.76rem;">
+                        @if($patient->latestVisit)
+                            <i class="bi bi-calendar-check text-success me-1"></i>Últ. Cons: <strong>{{ $patient->latestVisit->created_at->format('d/m/Y') }}</strong>
+                        @else
+                            <i class="bi bi-clock-history me-1"></i>Sin consultas previas
+                        @endif
+                    </small>
+                    <div class="d-flex align-items-center gap-1.5">
+                        <a href="{{ route('patients.edit', $patient) }}" class="btn btn-outline-primary btn-sm rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.75rem;">
+                            <i class="bi bi-pencil-square"></i> Editar
+                        </a>
+                        <a href="{{ route('patient.visits.create', $patient) }}" class="btn btn-outline-success btn-sm rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.75rem;" title="Nueva Consulta">
+                            <i class="bi bi-plus-lg"></i> Visita
+                        </a>
+                        <a href="{{ route('patients.show', $patient) }}" class="btn btn-primary btn-sm rounded-pill px-3 py-1 fw-bold text-white shadow-sm" style="background: linear-gradient(135deg, #5e6ad2 0%, #7e448b 100%); border: none; font-size: 0.75rem;">
+                            <i class="bi bi-folder2-open me-1"></i> HC
+                        </a>
+                    </div>
+                </div>
+            </div>
+        @empty
+            <div class="text-center py-5 text-muted">
+                <i class="bi bi-emoji-frown fs-1 d-block mb-2 opacity-50"></i>
+                No se encontraron pacientes registrados.
+            </div>
+        @endforelse
+    </div>
+
+    <!-- VISTA TABLA PARA TABLETS Y ESCRITORIO (>= 768px) -->
+    <div class="table-responsive d-none d-md-block">
         <table class="table table-hover align-middle mb-0" style="--bs-table-border-color: #cbd5e1; border-bottom: 2px solid #cbd5e1;">
             <style>
                 .patient-list-header {
@@ -75,10 +143,10 @@
                     <th scope="col" class="py-3 ps-4 text-muted text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">Paciente</th>
                     <th scope="col" class="py-3 text-muted text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">DNI / Edad</th>
                     <th scope="col" class="py-3 text-muted text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">Cobertura Médica</th>
-                    <th scope="col" class="py-3 text-muted text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">Ingreso / 1° Consulta</th>
+                    <th scope="col" class="py-3 text-muted text-uppercase fw-bold d-none d-xl-table-cell" style="font-size: 0.72rem; letter-spacing: 0.5px;">Ingreso / 1° Consulta</th>
                     <th scope="col" class="py-3 text-muted text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">Última Consulta</th>
-                    <th scope="col" class="py-3 text-center text-muted text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">Reprog.</th>
-                    <th scope="col" class="py-3 text-center text-muted text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">Ausencias</th>
+                    <th scope="col" class="py-3 text-center text-muted text-uppercase fw-bold d-none d-xl-table-cell" style="font-size: 0.72rem; letter-spacing: 0.5px;">Reprog.</th>
+                    <th scope="col" class="py-3 text-center text-muted text-uppercase fw-bold d-none d-xl-table-cell" style="font-size: 0.72rem; letter-spacing: 0.5px;">Ausencias</th>
                     <th scope="col" class="py-3 text-end pe-4 text-muted text-uppercase fw-bold" style="font-size: 0.72rem; letter-spacing: 0.5px;">Acciones</th>
                 </tr>
             </thead>
@@ -128,7 +196,7 @@
                             </span>
                         @endif
                     </td>
-                    <td class="py-3">
+                    <td class="py-3 d-none d-xl-table-cell">
                         @if($patient->first_visit_at)
                             <span class="d-block fw-bold text-dark" style="font-size: 0.84rem;" title="Fecha de Primera Consulta">
                                 <i class="bi bi-journal-check text-primary me-1"></i> {{ \Carbon\Carbon::parse($patient->first_visit_at)->format('d/m/Y') }}
@@ -149,7 +217,7 @@
                             <span class="text-muted small"><i class="bi bi-clock-history me-1"></i> Sin consultas</span>
                         @endif
                     </td>
-                    <td class="py-3 text-center">
+                    <td class="py-3 text-center d-none d-xl-table-cell">
                         @if(($patient->reprogramaciones_count ?? 0) > 0)
                             <span class="badge bg-info bg-opacity-10 text-primary rounded-pill px-3 py-1 fw-bold border border-primary border-opacity-25" title="Cantidad de reprogramaciones registradas">
                                 <i class="bi bi-arrow-repeat me-1"></i> {{ $patient->reprogramaciones_count }}
@@ -158,7 +226,7 @@
                             <span class="text-muted small">0</span>
                         @endif
                     </td>
-                    <td class="py-3 text-center">
+                    <td class="py-3 text-center d-none d-xl-table-cell">
                         @if($patient->ausencias_count > 0)
                             <span class="badge bg-danger bg-opacity-10 text-danger rounded-pill px-3 py-1 fw-bold border border-danger border-opacity-25" title="Inasistencias registradas">
                                 <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ $patient->ausencias_count }}

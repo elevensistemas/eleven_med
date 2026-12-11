@@ -4,20 +4,20 @@
 @section('subtitle', 'Registrando visita para: ' . $patient->last_name . ', ' . $patient->first_name)
 
 @section('content')
-<div class="row align-items-center mb-4">
-    <div class="col d-flex justify-content-between align-items-center flex-wrap gap-3">
-        <div class="d-flex gap-2 align-items-center">
-            <a href="{{ route('patients.show', $patient) }}" class="btn btn-light rounded-pill px-4 text-primary fw-bold shadow-sm border-0">
-                <i class="bi bi-arrow-left me-2"></i> Volver a la Ficha
+<div class="row align-items-center mb-3 mb-md-4">
+    <div class="col d-flex justify-content-between align-items-center flex-wrap gap-2 gap-md-3">
+        <div class="d-flex gap-2 align-items-center flex-wrap flex-grow-1 flex-sm-grow-0">
+            <a href="{{ route('patients.show', $patient) }}" class="btn btn-light rounded-pill px-3 px-md-4 text-primary fw-bold shadow-sm border-0 flex-fill flex-sm-grow-0">
+                <i class="bi bi-arrow-left me-1"></i> Volver a la Ficha
             </a>
-            <button type="button" class="btn rounded-pill px-4 text-white fw-bold shadow-sm border-0 d-flex align-items-center gap-2" data-bs-toggle="offcanvas" data-bs-target="#historyOffcanvas" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);">
+            <button type="button" class="btn rounded-pill px-3 px-md-4 text-white fw-bold shadow-sm border-0 d-flex align-items-center justify-content-center gap-2 flex-fill flex-sm-grow-0" data-bs-toggle="offcanvas" data-bs-target="#historyOffcanvas" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);">
                 <i class="bi bi-journal-medical"></i> Ver Historia Completa
             </button>
         </div>
 
-        <div class="d-flex align-items-center gap-2 bg-white px-3 py-2 rounded-pill shadow-sm border">
-            <label class="small fw-bold text-muted mb-0 text-nowrap"><i class="bi bi-person-badge text-primary me-1"></i> Médico actuante:</label>
-            <select name="doctor_id" form="formNewVisit" class="form-select form-select-sm border-0 bg-light rounded-pill shadow-none fw-bold text-dark" style="min-width: 200px;">
+        <div class="d-flex align-items-center gap-2 bg-white px-3 py-2 rounded-pill shadow-sm border flex-grow-1 flex-md-grow-0">
+            <label class="small fw-bold text-muted mb-0 text-nowrap"><i class="bi bi-person-badge text-primary me-1"></i> Médico:</label>
+            <select name="doctor_id" form="formNewVisit" class="form-select form-select-sm border-0 bg-light rounded-pill shadow-none fw-bold text-dark flex-grow-1" style="min-width: 140px;">
                 @foreach($doctors as $doc)
                     <option value="{{ $doc->id }}" {{ (old('doctor_id', auth()->id()) == $doc->id) ? 'selected' : '' }}>
                         {{ $doc->name }}
@@ -51,7 +51,7 @@
                     </span>
                     <small class="text-muted fw-semibold">Scrollee aquí los campos de la nueva evolución manteniendo visibles las consultas previas arriba.</small>
                 </div>
-                <button type="button" class="btn btn-sm btn-light border rounded-pill px-3 py-0.5 text-secondary fw-semibold" style="font-size: 0.75rem;" onclick="toggleDualScrollHeight('newVisitScrollViewport', this)">
+                <button type="button" class="btn btn-sm btn-light border rounded-pill px-3 py-0.5 text-secondary fw-semibold d-none d-lg-inline-flex align-items-center" style="font-size: 0.75rem;" onclick="toggleDualScrollHeight('newVisitScrollViewport', this)">
                     <i class="bi bi-arrows-expand me-1"></i> Expandir alto
                 </button>
             </div>

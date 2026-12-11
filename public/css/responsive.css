@@ -1,0 +1,592 @@
+/* ==========================================================================
+   CORTALEZZI VISIÓN / ELEVEN MED — SISTEMA 100% RESPONSIVE (CELULAR & TABLET)
+   Cubre Smartphones (320px–767px Vertical/Horizontal) y Tablets/iPad (768px–1180px)
+   ========================================================================== */
+
+/* 1. Prevención Global de Desbordes Horizontales y Safe-Areas (iPhone / Android) */
+html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+}
+
+/* Backdrop táctil para cerrar el menú lateral tocando afuera en Celular y Tablet */
+#mobileSidebarBackdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.52);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    z-index: 1990;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+}
+#mobileSidebarBackdrop.active {
+    display: block;
+    opacity: 1;
+}
+
+/* Offcanvas y Modales seguros en cualquier ancho de pantalla */
+.offcanvas {
+    max-width: 92vw !important;
+}
+@media (hover: none) and (pointer: coarse) {
+    .news-card .trash-btn {
+        opacity: 0.92 !important;
+    }
+}
+
+/* ==========================================================================
+   2. TABLETS & PANTALLAS COMPACTAS (768px a 1180px — iPad Mini / Air / Pro)
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1180px) {
+    /* Cuando se expande el menú en Tablet, superponer con backdrop sin aplastar el contenido */
+    body:not(.sidebar-collapsed) .sidebar {
+        width: 245px !important;
+        z-index: 2005 !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45) !important;
+    }
+    body:not(.sidebar-collapsed) .main-content {
+        margin-left: 74px !important;
+    }
+    body:not(.sidebar-collapsed) #mobileSidebarBackdrop {
+        display: block;
+        opacity: 1;
+    }
+}
+
+/* Limpieza de bordes verticales de columnas Bootstrap col-lg-* cuando se apilan (< 992px) */
+@media (max-width: 991.98px) {
+    [class*="col-lg-"].border-end:not([class*="col-md-"]):not([class*="col-sm-"]):not([class*="col-6"]) {
+        border-right: 0 !important;
+        padding-right: calc(var(--bs-gutter-x, 1.5rem) * 0.5) !important;
+    }
+    [class*="col-lg-"].border-start:not(.border-4):not(.border-3):not([class*="col-md-"]) {
+        border-left: 0 !important;
+        padding-left: calc(var(--bs-gutter-x, 1.5rem) * 0.5) !important;
+    }
+
+    /* En Evolución Clínica (Nueva / Editar): liberar scroll anidado de 45vh en tablets/celulares
+       para que el teclado virtual nunca atrape los campos en una caja minúscula */
+    #newVisitScrollViewport,
+    #editVisitScrollViewport {
+        max-height: none !important;
+        min-height: 0 !important;
+        overflow-y: visible !important;
+        resize: none !important;
+        padding: 0.85rem !important;
+    }
+    #ojitoScrollViewport {
+        max-height: 42vh !important;
+        resize: none !important;
+    }
+
+    /* Agenda Médica y Técnica: apilar Calendario y Timeline con borde inferior limpio */
+    .agenda-unit-card .col-lg-5.border-end {
+        border-right: 0 !important;
+        border-bottom: 2px solid rgba(94, 106, 210, 0.12) !important;
+        padding: 1rem 1.15rem !important;
+    }
+    .agenda-unit-card #slotsContainer,
+    .agenda-unit-card [id^="slotsContainer_"] {
+        max-height: 420px !important;
+    }
+
+    /* Crear / Configurar Agenda: limpiar bordes entre turnos al apilar */
+    .day-schedule-card [class*="col-lg-"].border-end {
+        border-right: 0 !important;
+        padding-right: 0.5rem !important;
+    }
+}
+
+/* ==========================================================================
+   3. CELULARES (Vertical y Horizontal < 768px — Todos los iPhone y Android)
+   ========================================================================== */
+@media (max-width: 767.98px) {
+    /* Evitar auto-zoom molesto de iOS Safari al tocar inputs (< 16px fuerza zoom en iPhone) */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea,
+    .form-control,
+    .form-select {
+        font-size: 16px !important;
+    }
+
+    /* Contenido Principal al 100% real de la pantalla con espacio para botones flotantes y notch */
+    .main-content,
+    body.sidebar-collapsed .main-content,
+    body:not(.sidebar-collapsed) .main-content {
+        margin-left: 0 !important;
+        width: 100% !important;
+        padding: 0.45rem 0.55rem calc(4.75rem + env(safe-area-inset-bottom, 0px)) 0.55rem !important;
+    }
+
+    /* Drawer Lateral Deslizable (Off-Canvas Suave) */
+    .sidebar {
+        top: 0.35rem !important;
+        left: 0.35rem !important;
+        height: calc(100dvh - 0.7rem) !important;
+        width: min(265px, 82vw) !important;
+        border-radius: 18px !important;
+        z-index: 2005 !important;
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1) !important;
+    }
+    body.sidebar-collapsed .sidebar {
+        width: min(265px, 82vw) !important;
+        transform: translateX(-115%) !important;
+        box-shadow: none !important;
+        pointer-events: none;
+    }
+    body:not(.sidebar-collapsed) .sidebar {
+        transform: translateX(0) !important;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55) !important;
+        pointer-events: auto;
+    }
+    /* Cuando el drawer móvil se abre, mostrar siempre el logo completo y textos legibles */
+    body:not(.sidebar-collapsed) .sidebar .brand-full-logo,
+    body:not(.sidebar-collapsed) .sidebar .nav-full-text {
+        display: inline-block !important;
+    }
+    body:not(.sidebar-collapsed) .sidebar .brand-collapsed-icon,
+    body:not(.sidebar-collapsed) .sidebar .nav-mini-text {
+        display: none !important;
+    }
+    .sidebar .nav-sidebar .nav-link {
+        padding: 0.62rem 0.95rem !important;
+        margin: 2px 0.65rem !important;
+        border-radius: 12px !important;
+        font-size: 0.92rem !important;
+    }
+    body:not(.sidebar-collapsed) #mobileSidebarBackdrop {
+        display: block;
+        opacity: 1;
+    }
+
+    /* Tarjetas generales compactas en móvil */
+    .modern-card {
+        border-radius: 16px !important;
+    }
+    .modern-card.p-4 {
+        padding: 1rem !important;
+    }
+
+    /* Pestañas / Solapas deslizables horizontalmente con el dedo (sin apilarse en 3 renglones) */
+    .modern-tabs,
+    .custom-tabs {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        overflow-y: hidden !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 0.35rem !important;
+        padding-bottom: 4px !important;
+    }
+    .modern-tabs::-webkit-scrollbar,
+    .custom-tabs::-webkit-scrollbar {
+        display: none;
+    }
+    .modern-tabs .nav-item,
+    .custom-tabs .nav-item {
+        flex-shrink: 0 !important;
+    }
+    .modern-tabs .nav-item.ms-auto {
+        margin-left: 0 !important;
+    }
+    .modern-tabs .nav-link {
+        white-space: nowrap !important;
+        padding: 0.45rem 0.85rem !important;
+        font-size: 0.84rem !important;
+    }
+
+    /* Limpieza automática de bordes laterales en columnas col-md-* cuando se apilan en celular */
+    [class*="col-md-"].border-end:not([class*="col-sm-"]):not([class*="col-6"]) {
+        border-right: 0 !important;
+        padding-right: calc(var(--bs-gutter-x, 1rem) * 0.5) !important;
+    }
+    [class*="col-md-"].border-start:not(.border-4):not(.border-3):not([class*="col-sm-"]):not([class*="col-6"]) {
+        border-left: 0 !important;
+        padding-left: calc(var(--bs-gutter-x, 1rem) * 0.5) !important;
+    }
+
+    /* ======================================================================
+       FICHA CLÍNICA DEL PACIENTE (patients/show.blade.php) EN CELULAR
+       ====================================================================== */
+    /* Tanto expandido como reducido, el menú interno se vuelve una barra superior
+       compacta y deslizable para dejar el 100% del ancho a la Historia Clínica */
+    #patientContainerRow > .patient-inner-sidebar,
+    #patientContainerRow.ficha-sidebar-collapsed > .patient-inner-sidebar {
+        flex: 0 0 100% !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        border-right: none !important;
+        border-bottom: 1px solid rgba(0, 0, 0, 0.08) !important;
+        padding: 0.6rem 0.65rem !important;
+    }
+    #patientContainerRow > .patient-main-panel,
+    #patientContainerRow.ficha-sidebar-collapsed > .patient-main-panel {
+        flex: 0 0 100% !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0.75rem 0.65rem !important;
+    }
+    /* Barra horizontal táctil de accesos rápidos de la ficha */
+    #patientContainerRow .patient-inner-sidebar .sidebar-nav-container {
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 6px !important;
+        padding: 6px !important;
+    }
+    #patientContainerRow .patient-inner-sidebar .sidebar-nav-container::-webkit-scrollbar {
+        display: none;
+    }
+    #patientContainerRow .patient-inner-sidebar .sidebar-nav-container > .mt-auto {
+        margin-top: 0 !important;
+        padding-top: 0 !important;
+    }
+    #patientContainerRow .patient-inner-sidebar .sidebar-link {
+        flex-direction: column !important;
+        justify-content: center !important;
+        align-items: center !important;
+        min-width: 62px !important;
+        width: auto !important;
+        padding: 6px 8px !important;
+        margin-bottom: 0 !important;
+        border-radius: 0.65rem !important;
+        text-align: center !important;
+        flex-shrink: 0 !important;
+    }
+    #patientContainerRow .patient-inner-sidebar .sidebar-link i {
+        margin-right: 0 !important;
+        font-size: 1.05rem !important;
+        width: auto !important;
+    }
+    #patientContainerRow .patient-inner-sidebar .sidebar-link .sidebar-full-label {
+        display: none !important;
+    }
+    #patientContainerRow .patient-inner-sidebar .sidebar-link .sidebar-mini-label {
+        display: block !important;
+        font-size: 0.64rem !important;
+        white-space: nowrap !important;
+    }
+    /* En celular, si el panel de la ficha está reducido, ocultar el bloque grande de avatar repetido
+       (porque el nombre, DNI y N° Paciente ya figuran justo debajo en el encabezado principal) */
+    #patientContainerRow.ficha-sidebar-collapsed .patient-inner-sidebar > div:nth-child(2) {
+        display: none !important;
+    }
+
+    /* Tarjetas de Consultas en 2 columnas: al apilarse en celular agregar separador horizontal sutil */
+    .ficha-top-visit-card .col-md-6 + .col-md-6,
+    .ojito-visit-card .col-md-6 + .col-md-6,
+    #visitasListContainer .visit-item .col-md-6 + .col-md-6 {
+        border-left: none !important;
+        border-top: 1px dashed rgba(0, 0, 0, 0.12) !important;
+        padding-top: 0.45rem !important;
+        margin-top: 0.35rem !important;
+    }
+    body.theme-dark .ficha-top-visit-card .col-md-6 + .col-md-6,
+    body.theme-dark .ojito-visit-card .col-md-6 + .col-md-6,
+    body.theme-dark #visitasListContainer .visit-item .col-md-6 + .col-md-6 {
+        border-top-color: rgba(255, 255, 255, 0.12) !important;
+    }
+
+    /* Sangrías de Cirugías y Recetas en línea de tiempo: 0 margen desperdiciado en celular */
+    .surgery-timeline-item,
+    .prescription-timeline-item {
+        margin-left: 0 !important;
+    }
+
+    /* Acciones flotantes en pestaña Diagnóstico: que no tapen texto en celular */
+    #diagnosticosGrid .diagnostico-item .position-absolute.bottom-0.end-0 {
+        position: static !important;
+        width: auto !important;
+        padding: 0 !important;
+        margin-left: auto !important;
+    }
+
+    /* Cámara WebRTC modal adaptable a pantallas de 320px–375px */
+    #cameraModal .modal-body > .position-relative.bg-dark {
+        width: min(300px, 78vw) !important;
+        height: min(300px, 78vw) !important;
+    }
+    #cameraModal .modal-body > .position-relative.bg-dark > .rounded-circle {
+        width: min(260px, 68vw) !important;
+        height: min(260px, 68vw) !important;
+    }
+
+    /* ======================================================================
+       DASHBOARD ANALÍTICO (home.blade.php) EN CELULAR
+       ====================================================================== */
+    #dashboardSlider {
+        min-height: auto !important;
+    }
+    .slide-wrapper {
+        min-height: auto !important;
+        padding: 4px 2px !important;
+        align-items: flex-start !important;
+    }
+    .pager-stealth-arrow {
+        display: none !important;
+    }
+    .dash-nav-bars-scroll {
+        display: flex !important;
+        flex-wrap: nowrap !important;
+        justify-content: flex-start !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        padding-bottom: 4px;
+    }
+    .dash-nav-bars-scroll::-webkit-scrollbar {
+        display: none;
+    }
+    .dash-nav-pill {
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+        font-size: 0.78rem !important;
+        padding: 0.4rem 0.85rem !important;
+    }
+
+    /* ======================================================================
+       SALA DE ESPERA / CONSOLA (console/index.blade.php) EN CELULAR
+       ====================================================================== */
+    .patient-header {
+        padding: 10px 12px !important;
+    }
+    #activePatientsContainer [id^="expandPatient-"] > .d-flex > div {
+        min-width: 100% !important;
+    }
+    .transition-form {
+        border-left: 0 !important;
+        border-top: 1px solid rgba(0, 0, 0, 0.08) !important;
+        width: 100% !important;
+    }
+    /* Tarjetas de pacientes dados de alta hoy (.history-card) */
+    .history-card .patient-header {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        gap: 0.65rem !important;
+    }
+    .history-card .patient-header > div:first-child {
+        width: 100% !important;
+    }
+    .history-card .patient-header > div:last-child {
+        width: 100% !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        padding-top: 0.5rem !important;
+        border-top: 1px dashed rgba(0, 0, 0, 0.1);
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+    .history-route-bar {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+        padding: 0.55rem 0.75rem !important;
+    }
+
+    /* ======================================================================
+       AGENDA MÉDICA Y TÉCNICA (agenda/index.blade.php) EN CELULAR
+       ====================================================================== */
+    .slot-card {
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
+        padding: 8px 10px !important;
+    }
+    .slot-time {
+        width: 50px !important;
+        font-size: 0.88rem !important;
+    }
+    .slot-extra {
+        margin-left: 8px !important;
+    }
+    .agenda-express-footer {
+        flex-wrap: wrap !important;
+        gap: 0.5rem !important;
+    }
+
+    /* ======================================================================
+       CHAT IA (chatit/index.blade.php) EN CELULAR
+       ====================================================================== */
+    .chat-container {
+        height: calc(100dvh - 155px) !important;
+        min-height: 400px !important;
+    }
+    .chat-history {
+        padding: 14px !important;
+    }
+    .chat-input-area {
+        padding: 10px 12px !important;
+    }
+    .msg {
+        max-width: 92% !important;
+    }
+
+    /* Modales cómodos en celular */
+    .modal-dialog {
+        margin: 0.5rem !important;
+    }
+    .modal-content {
+        border-radius: 18px !important;
+    }
+    .modal-body {
+        padding: 1rem !important;
+        max-height: calc(100dvh - 145px);
+        overflow-y: auto;
+    }
+    .modal-footer {
+        flex-wrap: wrap !important;
+        gap: 0.45rem !important;
+        padding: 0.75rem 1rem 1rem 1rem !important;
+    }
+}
+
+/* ==========================================================================
+   4. CELULARES EN VERTICAL (< 576px) — TOPBAR EN 2 FILAS Y DROPDOWNS CENTRADOS
+   ========================================================================== */
+@media (max-width: 575.98px) {
+    /* Topbar dividida prolijamente en 2 filas:
+       Fila 1: Botón Menú (☰) + Buscador de DNI/Apellido al 100% de ancho
+       Fila 2: 3 Relojes + Campana + Modo Oscuro + Perfil */
+    .topbar {
+        flex-wrap: wrap !important;
+        padding: 0.5rem 0.6rem !important;
+        gap: 0.45rem !important;
+        border-radius: 15px !important;
+    }
+    .topbar > div:first-child {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        margin-right: 0 !important;
+    }
+    .topbar .sidebar-toggle-btn {
+        width: 38px !important;
+        height: 38px !important;
+    }
+    .topbar .omnibar-search {
+        flex: 1 1 auto !important;
+        max-width: none !important;
+        min-width: 0 !important;
+    }
+    .topbar .omnibar-search input {
+        padding: 0.45rem 0.75rem !important;
+    }
+    .topbar #sortable-topbar {
+        flex: 1 1 100% !important;
+        width: 100% !important;
+        justify-content: space-between !important;
+        padding-top: 0.38rem !important;
+        border-top: 1px solid rgba(255, 255, 255, 0.16) !important;
+    }
+    .topbar .omnibar-icon {
+        width: 36px !important;
+        height: 36px !important;
+        font-size: 1rem !important;
+        border-radius: 10px !important;
+    }
+    .topbar .user-dropdown {
+        border-left: none !important;
+        margin-left: 0 !important;
+        padding-left: 0 !important;
+    }
+    .topbar .user-dropdown .dropdown-toggle {
+        padding-left: 0.25rem !important;
+        padding-right: 0.25rem !important;
+    }
+
+    /* Menús desplegables de la barra superior (3 Relojes, Notificaciones y Perfil):
+       Anclados al ancho de la pantalla para que JAMÁS se corten por el borde izquierdo o derecho */
+    .topbar .dropdown-menu.show {
+        position: fixed !important;
+        top: 106px !important;
+        left: 8px !important;
+        right: 8px !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: calc(100vw - 16px) !important;
+        max-height: calc(100dvh - 125px) !important;
+        margin-top: 0 !important;
+        transform: none !important;
+        z-index: 2055 !important;
+    }
+
+    /* Widgets flotantes de Mensajes e IA adaptados a toda la pantalla móvil y al teclado virtual */
+    #floatingChatWidget,
+    #floatingAIWidget {
+        left: 8px !important;
+        right: 8px !important;
+        bottom: max(8px, env(safe-area-inset-bottom, 8px)) !important;
+        width: auto !important;
+        height: min(460px, calc(100dvh - 20px)) !important;
+        max-height: calc(100dvh - 20px) !important;
+        z-index: 2060 !important;
+    }
+    #floatingChatBtn {
+        width: 44px !important;
+        height: 44px !important;
+        right: 10px !important;
+        bottom: max(10px, env(safe-area-inset-bottom, 10px)) !important;
+    }
+    #floatingAIBtn {
+        width: 44px !important;
+        height: 44px !important;
+        right: 10px !important;
+        bottom: calc(62px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    /* Botones de cabecera de Ficha Clínica en grilla 2x2 prolija en celular vertical */
+    .ficha-header-actions {
+        width: 100% !important;
+        display: grid !important;
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 0.4rem !important;
+    }
+    .ficha-header-actions > .btn,
+    .ficha-header-actions > a.btn {
+        justify-content: center !important;
+        width: 100% !important;
+        font-size: 0.78rem !important;
+        padding: 0.45rem 0.5rem !important;
+    }
+
+    /* Buscador del visor Ojito al 100% en celular vertical */
+    #ultimavisita .card-header input[type="text"],
+    #ojitoSearchFilter {
+        width: 100% !important;
+        flex: 1 1 100% !important;
+    }
+
+    /* Botones de pie de Evolución Clínica y Configuración de Agenda a ancho completo cómodo */
+    #formNewVisit .card-footer .btn,
+    #formEditVisit .card-footer .btn,
+    #weeklyScheduleForm > .d-flex.justify-content-between .btn {
+        width: 100% !important;
+        justify-content: center !important;
+    }
+    #weeklyScheduleForm > .d-flex.justify-content-between {
+        flex-direction: column !important;
+        gap: 0.5rem !important;
+    }
+
+    /* Filtros de gráficos cartesianos del Dashboard en grilla fluida */
+    #filterVisitsYear, #filterVisitsMonth, #filterVisitsDoctor,
+    #filterStudiesYear, #filterStudiesMonth, #filterStudiesDoctor {
+        flex: 1 1 calc(50% - 0.5rem) !important;
+        width: auto !important;
+    }
+
+    /* Comentarios en Ficha: apilar textarea y botón Guardar */
+    #comentarios form > .d-flex.gap-3 {
+        flex-direction: column !important;
+        gap: 0.5rem !important;
+    }
+    #comentarios form > .d-flex.gap-3 > button {
+        flex-direction: row !important;
+        gap: 0.4rem !important;
+        padding: 0.5rem 1rem !important;
+    }
+}

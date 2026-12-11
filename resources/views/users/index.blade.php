@@ -7,8 +7,8 @@
 @php
     $isAdmin = auth()->check() && auth()->user()->hasRole('administrador');
 @endphp
-<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
-    <form method="GET" action="{{ route('users.index') }}" class="search-box" style="min-width: 280px;">
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 mb-md-4">
+    <form method="GET" action="{{ route('users.index') }}" class="search-box flex-grow-1" style="max-width: 420px; min-width: min(100%, 240px);">
         <div class="input-group">
             <span class="input-group-text bg-white border-end-0 rounded-start-pill ps-3" id="searchIcon">
                 <i class="bi bi-search text-muted"></i>
@@ -16,15 +16,69 @@
             <input type="text" name="q" value="{{ $q ?? '' }}" class="form-control border-start-0 rounded-end-pill py-2 shadow-sm" placeholder="Buscar por correo o nombre..." aria-label="Search">
         </div>
     </form>
-    <div>
-        <a href="{{ route('users.create') }}" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm fw-medium d-flex align-items-center gap-2" style="background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%); border:none;">
+    <div class="flex-grow-1 flex-sm-grow-0">
+        <a href="{{ route('users.create') }}" class="btn btn-primary rounded-pill px-4 py-2 shadow-sm fw-medium d-flex align-items-center justify-content-center gap-2 w-100" style="background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%); border:none;">
             <i class="bi bi-person-plus-fill"></i> Nuevo Usuario
         </a>
     </div>
 </div>
 
 <div class="modern-card p-0">
-    <div class="table-responsive">
+    <!-- VISTA TARJETAS PARA CELULARES (< 768px) -->
+    <div class="d-md-none">
+        @forelse($users as $user)
+            @php $userActive = (bool)($user->is_active ?? true); @endphp
+            <div class="p-3 border-bottom" style="{{ !$userActive ? 'opacity: 0.72;' : '' }}">
+                <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                    <div class="d-flex align-items-center min-w-0">
+                        <img src="{{ $user->avatar_url }}" width="42" height="42" class="shadow-sm rounded-circle object-fit-cover flex-shrink-0">
+                        <div class="ms-2.5 min-w-0 ps-2">
+                            <span class="d-block fw-bold text-dark text-truncate">{{ $user->name }}</span>
+                            <small class="text-muted d-block text-truncate">{{ $user->email }}</small>
+                        </div>
+                    </div>
+                    @if($userActive)
+                        <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 px-2.5 py-1 rounded-pill fw-medium flex-shrink-0" style="font-size: 0.72rem;">Activo</span>
+                    @else
+                        <span class="badge border border-warning px-2.5 py-1 rounded-pill fw-bold flex-shrink-0" style="background-color: #fef3c7; color: #92400e; font-size: 0.72rem;">Inactivo</span>
+                    @endif
+                </div>
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-1">
+                    <div class="d-flex flex-wrap gap-1">
+                        @foreach($user->roles as $role)
+                            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 px-2.5 py-1 rounded-pill fw-medium text-capitalize" style="font-size: 0.72rem;">
+                                {{ $role->name }}
+                            </span>
+                        @endforeach
+                    </div>
+                    <div class="d-flex align-items-center gap-1.5">
+                        <a href="{{ route('users.edit', $user) }}" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.75rem;">
+                            <i class="bi bi-pencil"></i> Editar
+                        </a>
+                        @if($isAdmin && auth()->id() !== $user->id)
+                            <form action="{{ route('users.toggleActive', $user) }}" method="POST" class="d-inline m-0">
+                                @csrf
+                                @if($userActive)
+                                    <button type="submit" class="btn btn-sm btn-outline-warning rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.75rem;" onclick="return confirm('¿Inactivar temporalmente a {{ $user->name }} conservando su contraseña?');">
+                                        <i class="bi bi-pause-circle"></i> Inactivar
+                                    </button>
+                                @else
+                                    <button type="submit" class="btn btn-sm btn-success rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.75rem;">
+                                        <i class="bi bi-play-circle-fill"></i> Rehabilitar
+                                    </button>
+                                @endif
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        @empty
+            <div class="text-center py-5 text-muted">No hay usuarios registrados</div>
+        @endforelse
+    </div>
+
+    <!-- VISTA TABLA PARA TABLETS Y ESCRITORIO (>= 768px) -->
+    <div class="table-responsive d-none d-md-block">
         <table class="table table-hover align-middle mb-0">
             <thead class="bg-light">
                 <tr>

@@ -358,6 +358,11 @@
         const ojitoCol = document.getElementById('ojitoHistoriaPreviaCollapse');
         const ojitoChev = document.getElementById('ojitoChevronIcon');
         if (ojitoCol && ojitoChev) {
+            // En celular (< 768px) iniciar colapsado para mostrar los campos de la nueva consulta de inmediato (se despliega en 1 toque)
+            if (window.innerWidth < 768 && ojitoCol.classList.contains('show')) {
+                ojitoCol.classList.remove('show');
+                ojitoChev.className = 'bi bi-chevron-down small ms-1';
+            }
             ojitoCol.addEventListener('show.bs.collapse', () => { ojitoChev.className = 'bi bi-chevron-up small ms-1'; });
             ojitoCol.addEventListener('hide.bs.collapse', () => { ojitoChev.className = 'bi bi-chevron-down small ms-1'; });
         }

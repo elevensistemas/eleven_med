@@ -91,7 +91,7 @@
 </style>
 
 <!-- Barra Superior de Vistas del Dashboard (Navegación Directa) -->
-<div class="d-flex justify-content-center align-items-center flex-wrap gap-2 mb-3">
+<div class="d-flex justify-content-md-center align-items-center flex-wrap gap-2 mb-3 dash-nav-bars-scroll">
     <button type="button" class="btn dash-nav-pill active" data-slide-idx="0" onclick="goToDashboardSlide(0)">
         <i class="bi bi-speedometer2 me-1"></i> 1. Pulso y Actividad (14d)
     </button>

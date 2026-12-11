@@ -377,6 +377,24 @@
         align-items: center;
         gap: 8px;
     }
+
+    @media (max-width: 575.98px) {
+        .cv-login-scene {
+            min-height: 100dvh;
+            padding: 0.9rem;
+        }
+        .cv-login-card {
+            padding: 1.85rem 1.35rem 1.55rem;
+            border-radius: 22px;
+        }
+        .cv-logo-img {
+            height: 64px;
+            max-width: min(230px, 68vw);
+        }
+        .cv-input {
+            font-size: 16px !important;
+        }
+    }
 </style>
 
 <div class="cv-login-scene">

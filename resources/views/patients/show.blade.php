@@ -387,7 +387,7 @@ body.theme-dark .sidebar-nav-container {
                     @endif
                 </div>
             </div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
+            <div class="d-flex align-items-center gap-2 flex-wrap ficha-header-actions">
                 <!-- Botón El Famoso Ojito para desplegar/scrollear todas las consultas previas arriba -->
                 <button type="button" class="btn rounded-pill px-3 py-1 fw-bold shadow-sm d-flex align-items-center gap-2 text-white border-0" style="background: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%); font-size: 0.88rem;" onclick="toggleFichaOjitoTab()" title="Ver y scrollear todas las consultas previas debajo del encabezado">
                     <i class="bi bi-eye-fill"></i> Consultas Previas ({{ $patient->visits->count() }})

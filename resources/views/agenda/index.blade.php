@@ -363,8 +363,8 @@ body.theme-dark .cal-day.available:hover {
                     </div>
                 </div>
             </div>
-            <div class="modal-footer border-top-0 pt-0 pe-4 flex-nowrap">
-                <div class="d-flex gap-2 ms-auto">
+            <div class="modal-footer border-top-0 pt-0 pe-4 flex-wrap">
+                <div class="d-flex gap-2 ms-auto flex-wrap">
                     <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
                     <button type="submit" id="submitAppointmentBtn" class="btn btn-primary rounded-pill px-4 text-nowrap" style="background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%); border:none;" disabled><i class="bi bi-check2-circle me-1"></i> Confirmar y Agendar</button>
                 </div>

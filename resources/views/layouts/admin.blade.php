@@ -630,21 +630,15 @@
             }
         }
 
-        #mobileLandscapeBanner {
-            display: none;
-        }
-        @media (max-width: 600px) and (orientation: portrait) {
-            #mobileLandscapeBanner:not(.dismissed) {
-                display: flex !important;
-            }
-        }
-        
         .sortable-ghost {
             opacity: 0.4;
             background-color: rgba(255, 255, 255, 0.1);
             border-radius: 8px;
         }
     </style>
+
+    <!-- Hoja Global 100% Responsive (Celulares Vertical/Horizontal y Tablets) -->
+    <link rel="stylesheet" href="{{ asset('css/responsive.css') }}?v=20261211a">
     
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     
@@ -658,11 +652,8 @@
 </head>
 <body class="{{ rtrim(' ' . '<script>document.write(localStorage.getItem("theme") === "dark" ? "theme-dark" : "")</script>') }}">
 
-    <!-- Aviso compacto cuando el celular está en vertical (sugiere horizontal + pantalla completa sin barra) -->
-    <div id="mobileLandscapeBanner" class="align-items-center justify-content-between gap-2 px-3 py-1.5 text-white small" style="background: linear-gradient(90deg, #1e3c72 0%, #5e6ad2 100%); font-size: 0.74rem; z-index: 2100;">
-        <span><i class="bi bi-phone-landscape me-1"></i> <strong>Vista Celular:</strong> Gire el teléfono en <strong>horizontal</strong> (y en Safari toque <em>Compartir → Agregar a inicio</em> para pantalla completa sin barra).</span>
-        <button type="button" class="btn btn-sm text-white p-0 ms-2 border-0" onclick="this.parentElement.classList.add('dismissed'); sessionStorage.setItem('hide_landscape_tip','1');"><i class="bi bi-x-lg"></i></button>
-    </div>
+    <!-- Backdrop táctil para cerrar el drawer lateral en Celulares y Tablets -->
+    <div id="mobileSidebarBackdrop" onclick="toggleMainSidebar(true)"></div>
 
     <!-- Sidebar Principal Colapsable -->
     <aside class="sidebar d-flex flex-column" id="mainAppSidebar">
@@ -984,11 +975,14 @@
                 updateClock();
                 setInterval(updateClock, 10000); // 10 secs
 
-                // Init SortableJS for Sidebar
+                // Init SortableJS for Sidebar (con retardo táctil para no interferir con el scroll en celulares/tablets)
                 const sidebar = document.getElementById('sortable-sidebar');
                 if (sidebar) {
                     Sortable.create(sidebar, {
                         animation: 150,
+                        delay: 320,
+                        delayOnTouchOnly: true,
+                        touchStartThreshold: 6,
                         ghostClass: 'sortable-ghost',
                         store: {
                             get: function (sortable) {
@@ -1003,11 +997,14 @@
                     });
                 }
 
-                // Init SortableJS for Topbar
+                // Init SortableJS for Topbar (con retardo táctil para toques limpios en relojes y menús móviles)
                 const topbar = document.getElementById('sortable-topbar');
                 if (topbar) {
                     Sortable.create(topbar, {
                         animation: 150,
+                        delay: 320,
+                        delayOnTouchOnly: true,
+                        touchStartThreshold: 6,
                         ghostClass: 'sortable-ghost',
                         store: {
                             get: function (sortable) {
@@ -2080,35 +2077,34 @@
             if(tBtn) tBtn.className = 'bi bi-sun-fill text-warning';
         }
 
-        // Control del Menú Principal Colapsable (Modo Iconos + Texto Mínimo) + Orientación Móvil
+        // Control del Menú Principal Colapsable (Drawer en Celular < 768px, Barra de Iconos en Tablet 768-1180px)
         function toggleMainSidebar(forceCollapsed = null) {
             const willCollapse = (forceCollapsed !== null)
                 ? forceCollapsed
                 : !document.body.classList.contains('sidebar-collapsed');
             document.body.classList.toggle('sidebar-collapsed', willCollapse);
-            localStorage.setItem('main_sidebar_collapsed', willCollapse ? '1' : '0');
+            if (window.innerWidth > 1180) {
+                localStorage.setItem('main_sidebar_collapsed', willCollapse ? '1' : '0');
+            }
         }
 
-        (function initResponsiveSidebarAndLandscape() {
+        (function initResponsiveSidebar() {
             const savedSidebar = localStorage.getItem('main_sidebar_collapsed');
-            // En celulares/tablets (<= 1180px) iniciar SIEMPRE reducido a iconos para aprovechar toda la pantalla sin achicar letra
-            if (window.innerWidth <= 1180) {
-                document.body.classList.add('sidebar-collapsed');
-            } else if (savedSidebar === '1') {
+            // En celulares (< 768px) y tablets (<= 1180px) iniciar cerrado/compacto para dar 100% de espacio al contenido
+            if (window.innerWidth <= 1180 || savedSidebar === '1') {
                 document.body.classList.add('sidebar-collapsed');
             }
 
-            if (sessionStorage.getItem('hide_landscape_tip') === '1') {
-                const b = document.getElementById('mobileLandscapeBanner');
-                if (b) b.classList.add('dismissed');
-            }
-
-            // Si corre como Web App instalada (standalone), solicitar horizontal por defecto cuando el navegador lo soporte
-            if (screen.orientation && typeof screen.orientation.lock === 'function') {
-                if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
-                    screen.orientation.lock('landscape').catch(() => {});
-                }
-            }
+            // Cerrar automáticamente el drawer al tocar un enlace en celular o tablet
+            document.addEventListener('DOMContentLoaded', () => {
+                document.querySelectorAll('#mainAppSidebar .nav-link').forEach(link => {
+                    link.addEventListener('click', () => {
+                        if (window.innerWidth <= 1180) {
+                            document.body.classList.add('sidebar-collapsed');
+                        }
+                    });
+                });
+            });
         })();
     </script>
     @if(Auth::check() && Auth::user()->hasRole('administrador'))
