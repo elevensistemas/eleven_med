@@ -583,20 +583,27 @@ body.theme-dark .sidebar-nav-container {
                                     @if($entry['type'] === 'surgery')
                                         @php $surg = $entry['item']; @endphp
                                         <div class="rounded-3 shadow-sm ficha-top-visit-card py-1.5 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
-                                             style="background: linear-gradient(90deg, #fff5f5 0%, #ffffff 100%); border: 1.5px solid {{ $surg->eye === 'OD' ? '#0d6efd' : '#198754' }}; border-left-width: 5px;">
+                                             style="background: linear-gradient(90deg, #fff5f5 0%, #ffffff 100%); border: 1.5px solid {{ $surg->eye === 'OD' ? '#0d6efd' : ($surg->eye === 'OI' ? '#198754' : '#6f42c1') }}; border-left-width: 5px;">
                                             <div class="d-flex align-items-center gap-2 flex-wrap" style="font-size: 0.85rem;">
                                                 <span class="fw-bold text-dark">
                                                     <i class="bi bi-heart-pulse-fill text-danger me-1"></i>Cirugía: {{ $surg->surgery_date ? $surg->surgery_date->format('d-M-Y') : '-' }}
                                                 </span>
-                                                <span class="badge {{ $surg->eye === 'OD' ? 'bg-primary' : 'bg-success' }} rounded-pill px-2.5 py-0.5 fw-bold">
+                                                <span class="badge {{ $surg->eye === 'OD' ? 'bg-primary' : ($surg->eye === 'OI' ? 'bg-success' : 'bg-secondary') }} rounded-pill px-2.5 py-0.5 fw-bold">
                                                     Ojo {{ $surg->eye }}
                                                 </span>
                                                 <span class="text-secondary fw-bold ms-1">Procedimiento:</span>
                                                 <span class="fw-semibold text-dark">{{ $surg->notes }}</span>
                                             </div>
-                                            @if($surg->doctor)
-                                                <span class="small fw-semibold text-muted"><i class="bi bi-person-badge me-1"></i>Cirujano: {{ $surg->doctor->name }}</span>
-                                            @endif
+                                            <div class="d-flex align-items-center gap-2 ms-auto">
+                                                @if($surg->doctor)
+                                                    <span class="small fw-semibold text-muted"><i class="bi bi-person-badge me-1"></i>Cirujano: {{ $surg->doctor->name }}</span>
+                                                @endif
+                                                <button type="button" class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0 fw-bold" style="font-size: 0.74rem;"
+                                                        onclick="openEditSurgeryModal({{ $surg->id }}, @js($surg->eye), @js($surg->surgery_date ? $surg->surgery_date->format('Y-m-d') : $surg->created_at->format('Y-m-d')), @js($surg->notes), @js($surg->created_by), 'ultimavisita')"
+                                                        title="Modificar este registro quirúrgico">
+                                                    <i class="bi bi-pencil-square me-1"></i> Modificar
+                                                </button>
+                                            </div>
                                         </div>
                                     @elseif($entry['type'] === 'prescription')
                                         @php $rxItem = $entry['item']; @endphp
@@ -1025,27 +1032,72 @@ body.theme-dark .sidebar-nav-container {
 
                 <div class="row g-3" id="studiesGrid">
                     @forelse($patient->studies as $study)
-                        <div class="col-md-4 col-xl-3 study-card-item" data-date="{{ $study->created_at->timestamp }}">
+                        @php
+                            $rawStudyExt = strtolower(trim((string) ($study->file_type ?? ''), '.'));
+                            $nameStudyExt = strtolower(pathinfo((string) ($study->original_name ?: $study->file_path), PATHINFO_EXTENSION));
+                            $effStudyExt = $rawStudyExt ?: $nameStudyExt;
+                            $imgExtensions = ['jpg', 'jpeg', 'jfif', 'png', 'webp', 'gif', 'bmp', 'svg', 'avif'];
+                            $isImageStudy = in_array($effStudyExt, $imgExtensions, true)
+                                || in_array($nameStudyExt, $imgExtensions, true)
+                                || str_starts_with($rawStudyExt, 'image/');
+                            $isPdfStudy = !$isImageStudy && ($effStudyExt === 'pdf' || $nameStudyExt === 'pdf' || str_contains($rawStudyExt, 'pdf'));
+                        @endphp
+                        <div class="col-sm-6 col-md-4 col-xl-3 study-card-item" data-date="{{ $study->created_at->timestamp }}">
                             <div class="card bg-white border-0 shadow-sm rounded-4 h-100 overflow-hidden" style="border: 1px solid rgba(0,0,0,0.06) !important;">
-                                @if(in_array(strtolower($study->file_type), ['jpg', 'jpeg', 'png', 'webp']))
-                                    <div style="height: 125px; background-image: url('{{ route('studies.show', $study) }}'); background-size: cover; background-position: center;" class="border-bottom position-relative">
+                                @if($isImageStudy)
+                                    <a href="{{ route('studies.show', $study) }}" target="_blank" class="d-block border-bottom position-relative overflow-hidden bg-light text-decoration-none" style="height: 150px;" title="Clic para abrir imagen completa">
+                                        <img src="{{ route('studies.show', $study) }}"
+                                             alt="{{ $study->original_name }}"
+                                             loading="lazy"
+                                             class="w-100 h-100"
+                                             style="object-fit: cover; object-position: center; transition: transform 0.25s ease;"
+                                             onmouseover="this.style.transform='scale(1.04)'"
+                                             onmouseout="this.style.transform='scale(1)'"
+                                             onerror="this.classList.add('d-none'); this.nextElementSibling.classList.remove('d-none'); this.nextElementSibling.classList.add('d-flex');">
+                                        <div class="d-none w-100 h-100 align-items-center justify-content-center text-muted">
+                                            <i class="bi bi-file-earmark-image" style="font-size: 3rem; color: #5e6ad2;"></i>
+                                        </div>
+                                        <span class="badge bg-primary bg-opacity-75 text-white position-absolute top-0 start-0 m-2 shadow-sm" style="font-size: 0.64rem;">
+                                            <i class="bi bi-image me-1"></i>IMG
+                                        </span>
                                         <span class="badge bg-dark bg-opacity-75 text-white position-absolute bottom-0 end-0 m-2" style="font-size: 0.68rem;">
                                             <i class="bi bi-calendar3 me-1"></i>{{ $study->created_at->format('d/m/Y') }}
                                         </span>
-                                    </div>
+                                    </a>
+                                @elseif($isPdfStudy)
+                                    <a href="{{ route('studies.show', $study) }}" target="_blank"
+                                       class="d-flex align-items-center justify-content-center border-bottom position-relative overflow-hidden bg-light text-decoration-none pdf-study-thumb-box"
+                                       style="height: 150px;"
+                                       data-pdf-url="{{ route('studies.show', $study) }}"
+                                       title="Clic para abrir estudio PDF completo">
+                                        <canvas class="pdf-study-thumb-canvas d-none w-100 h-100"
+                                                style="object-fit: cover; object-position: top center; background: #ffffff; transition: transform 0.25s ease;"
+                                                onmouseover="this.style.transform='scale(1.04)'"
+                                                onmouseout="this.style.transform='scale(1)'"></canvas>
+                                        <div class="pdf-study-thumb-fallback d-flex flex-column align-items-center justify-content-center text-muted">
+                                            <i class="bi bi-file-earmark-pdf-fill" style="font-size: 3rem; color: #dc3545;"></i>
+                                            <small class="text-muted mt-1 pdf-thumb-loading-hint" style="font-size: 0.7rem;">Generando miniatura...</small>
+                                        </div>
+                                        <span class="badge bg-danger text-white position-absolute top-0 start-0 m-2 shadow-sm pdf-pages-badge" style="font-size: 0.64rem;">
+                                            <i class="bi bi-file-earmark-pdf-fill me-1"></i>PDF
+                                        </span>
+                                        <span class="badge bg-dark bg-opacity-75 text-white position-absolute bottom-0 end-0 m-2" style="font-size: 0.68rem;">
+                                            <i class="bi bi-calendar3 me-1"></i>{{ $study->created_at->format('d/m/Y') }}
+                                        </span>
+                                    </a>
                                 @else
-                                    <div style="height: 125px;" class="bg-light d-flex align-items-center justify-content-center border-bottom text-muted position-relative">
-                                        <i class="bi bi-file-earmark-pdf-fill" style="font-size: 3.5rem; color: #dc3545;"></i>
+                                    <a href="{{ route('studies.show', $study) }}" target="_blank" style="height: 150px;" class="bg-light d-flex align-items-center justify-content-center border-bottom text-muted position-relative text-decoration-none">
+                                        <i class="bi bi-file-earmark-medical-fill" style="font-size: 3.2rem; color: #5e6ad2;"></i>
                                         <span class="badge bg-dark bg-opacity-75 text-white position-absolute bottom-0 end-0 m-2" style="font-size: 0.68rem;">
                                             <i class="bi bi-calendar3 me-1"></i>{{ $study->created_at->format('d/m/Y') }}
                                         </span>
-                                    </div>
+                                    </a>
                                 @endif
                                 
                                 <div class="card-body p-3 d-flex flex-column justify-content-between">
                                     <div>
                                         <h6 class="fw-bold text-dark text-truncate mb-1" style="font-size: 0.9rem;" title="{{ $study->original_name }}">{{ $study->original_name }}</h6>
-                                        <span class="badge bg-primary bg-opacity-10 text-primary py-0.5 px-2 rounded-pill border border-primary border-opacity-25 mb-2" style="font-size: 0.72rem;">{{ $study->study_type ?? 'Documento General' }}</span>
+                                        <span class="badge bg-primary bg-opacity-10 text-primary py-0.5 px-2 rounded-pill border border-primary border-opacity-25 mb-2" style="font-size: 0.72rem;">{{ $study->study_type ?: 'Documento General' }}</span>
                                         
                                         @if($study->notes)
                                             <p class="small text-muted mb-2 fst-italic" style="font-size: 0.78rem; line-height: 1.2;">
@@ -1058,7 +1110,7 @@ body.theme-dark .sidebar-nav-container {
                                         <div class="d-flex align-items-center gap-1">
                                             <a href="{{ route('studies.show', $study) }}" target="_blank" class="btn btn-sm btn-light text-primary rounded-pill px-2.5 py-1 fw-bold" style="font-size: 0.75rem;" title="Ver estudio"><i class="bi bi-eye"></i></a>
                                             <a href="{{ route('studies.download', $study) }}" class="btn btn-sm btn-light text-secondary rounded-pill px-2 py-1 fw-bold" style="font-size: 0.75rem;" title="Descargar"><i class="bi bi-download"></i></a>
-                                            <button type="button" class="btn btn-sm btn-light text-dark rounded-pill px-2 py-1 fw-bold" style="font-size: 0.75rem;" onclick="openEditStudyModal({{ $study->id }}, '{{ addslashes($study->original_name) }}', '{{ addslashes($study->study_type ?? '') }}', '{{ $study->created_at->format('Y-m-d') }}', '{{ addslashes($study->notes ?? '') }}')" title="Editar datos del estudio">
+                                            <button type="button" class="btn btn-sm btn-light text-dark rounded-pill px-2 py-1 fw-bold" style="font-size: 0.75rem;" onclick="openEditStudyModal({{ $study->id }}, @js($study->original_name), @js($study->study_type ?? ''), @js($study->created_at->format('Y-m-d')), @js($study->notes ?? ''))" title="Editar datos del estudio">
                                                 <i class="bi bi-pencil-fill text-warning"></i>
                                             </button>
                                         </div>
@@ -1122,8 +1174,68 @@ body.theme-dark .sidebar-nav-container {
 
             <!-- Tab: Cirugías -->
             <div class="tab-pane fade" id="cirugias" role="tabpanel">
-                <div class="d-flex justify-content-between align-items-center mb-4 border-bottom pb-3 flex-wrap gap-2">
-                    <h5 class="fw-bold text-dark mb-0"><i class="bi bi-bandaid text-danger me-2"></i> Cirugías</h5>
+                <!-- 1. CARGAR NUEVAS CIRUGÍAS ARRIBA DE TODO (Carga inmediata sin scrollear el historial) -->
+                <div class="bg-white rounded-4 border shadow-sm p-3 mb-4" style="border-color: rgba(94, 106, 210, 0.18) !important;">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <h6 class="fw-bold text-dark mb-0 d-flex align-items-center gap-2">
+                            <i class="bi bi-plus-circle-fill text-primary"></i> Cargar Nuevas Cirugías
+                            <small class="text-muted fw-normal" style="font-size: 0.78rem;">(1 renglón auto-expandible)</small>
+                        </h6>
+                    </div>
+
+                    <form action="{{ route('patient.surgeries.store', $patient) }}" method="POST">
+                        @csrf
+                        <div class="row g-3 mb-2">
+                            <!-- OD Box Compacta -->
+                            <div class="col-md-6">
+                                <div class="card border-0 bg-primary bg-opacity-10 shadow-sm rounded-4">
+                                    <div class="card-body p-3">
+                                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                            <span class="fw-bold text-primary d-flex align-items-center gap-2">
+                                                <span class="badge bg-primary rounded-pill px-2 py-1">OD</span> Cirugía Ojo Derecho
+                                            </span>
+                                            <div class="d-flex align-items-center gap-1">
+                                                <small class="text-muted fw-bold">Fecha:</small>
+                                                <input type="date" name="od_date" value="{{ date('Y-m-d') }}" class="form-control form-control-sm bg-white border shadow-none rounded-3" style="width: 145px;">
+                                            </div>
+                                        </div>
+                                        <textarea name="od_notes" rows="1" class="form-control bg-white border shadow-none rounded-3 auto-expand" style="min-height: 38px; resize: none; overflow-y: hidden;" placeholder="Procedimiento OD, tipo de cirugía, LIO utilizada... (se expande al escribir)"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- OI Box Compacta -->
+                            <div class="col-md-6">
+                                <div class="card border-0 bg-success bg-opacity-10 shadow-sm rounded-4">
+                                    <div class="card-body p-3">
+                                        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                            <span class="fw-bold text-success d-flex align-items-center gap-2">
+                                                <span class="badge bg-success rounded-pill px-2 py-1">OI</span> Cirugía Ojo Izquierdo
+                                            </span>
+                                            <div class="d-flex align-items-center gap-1">
+                                                <small class="text-muted fw-bold">Fecha:</small>
+                                                <input type="date" name="oi_date" value="{{ date('Y-m-d') }}" class="form-control form-control-sm bg-white border shadow-none rounded-3" style="width: 145px;">
+                                            </div>
+                                        </div>
+                                        <textarea name="oi_notes" rows="1" class="form-control bg-white border shadow-none rounded-3 auto-expand" style="min-height: 38px; resize: none; overflow-y: hidden;" placeholder="Procedimiento OI, tipo de cirugía, LIO utilizada... (se expande al escribir)"></textarea>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-end mt-2">
+                            <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm d-flex align-items-center gap-2 py-2 border-0" style="background: linear-gradient(135deg, #5e6ad2 0%, #7e448b 100%); font-size: 0.92rem;">
+                                <i class="bi bi-save2 me-1"></i> Guardar Cirugías
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- 2. HISTORIAL / RESUMEN DE CIRUGÍAS DEBAJO (Con filtros, orden y edición individual) -->
+                <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2 flex-wrap gap-2">
+                    <h6 class="fw-bold text-dark text-uppercase mb-0" style="font-size: 0.85rem; letter-spacing: 0.4px;">
+                        <i class="bi bi-bandaid text-danger me-1"></i> Historial / Resumen de Cirugías ({{ $patient->surgeries->count() }})
+                    </h6>
                     <div class="d-flex gap-2 align-items-center flex-wrap">
                         <!-- Filtro por ojo -->
                         <div class="btn-group btn-group-sm shadow-sm" role="group" aria-label="Filtro de ojo">
@@ -1137,16 +1249,12 @@ body.theme-dark .sidebar-nav-container {
                         </button>
                     </div>
                 </div>
-                
-                <h6 class="fw-bold text-muted text-uppercase mb-3" style="font-size: 0.82rem; letter-spacing: 0.5px;">
-                    <i class="bi bi-list-task me-1"></i> Resumen de Cirugías
-                </h6>
 
                 @if($patient->surgeries->count() > 0)
-                    <div class="bg-white rounded-3 border shadow-sm mb-5 p-2" id="cirugiasSpartanContainer">
+                    <div class="bg-white rounded-3 border shadow-sm mb-3 p-2" id="cirugiasSpartanContainer">
                         <div class="d-flex flex-column gap-1" id="cirugiasSpartanList">
                             @foreach($patient->surgeries->sortByDesc('surgery_date') as $surg)
-                                <div class="cirugia-spartan-row d-flex justify-content-between align-items-center py-2 px-3 rounded-2 border-bottom hover-bg-light transition-all"
+                                <div class="cirugia-spartan-row d-flex justify-content-between align-items-center py-2 px-3 rounded-2 border-bottom hover-bg-light transition-all flex-wrap gap-2"
                                      data-eye="{{ $surg->eye }}"
                                      data-date="{{ $surg->surgery_date ? $surg->surgery_date->timestamp : 0 }}">
                                     <div class="d-flex align-items-center gap-2 flex-grow-1 flex-wrap me-2">
@@ -1160,9 +1268,17 @@ body.theme-dark .sidebar-nav-container {
                                             <span class="text-muted small">({{ $surg->doctor->name }})</span>
                                         @endif
                                     </div>
-                                    <div class="d-flex align-items-center">
+                                    <div class="d-flex align-items-center gap-1.5 ms-auto">
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-primary rounded-pill px-2.5 py-0.5 fw-bold d-flex align-items-center gap-1"
+                                                style="font-size: 0.74rem;"
+                                                onclick="openEditSurgeryModal({{ $surg->id }}, @js($surg->eye), @js($surg->surgery_date ? $surg->surgery_date->format('Y-m-d') : $surg->created_at->format('Y-m-d')), @js($surg->notes), @js($surg->created_by), 'cirugias')"
+                                                title="Modificar fecha, ojo, procedimiento o cirujano">
+                                            <i class="bi bi-pencil-square"></i> Modificar
+                                        </button>
                                         <form action="{{ route('surgeries.destroy', $surg) }}" method="POST" class="d-inline m-0">
                                             @csrf @method('DELETE')
+                                            <input type="hidden" name="return_tab" value="cirugias">
                                             <button type="submit" class="btn btn-sm btn-light text-danger rounded-circle p-1 px-2 border-0 shadow-none" onclick="return confirm('¿ELIMINAR este registro quirúrgico del historial?');" title="Borrar Cirugía">
                                                 <i class="bi bi-trash"></i>
                                             </button>
@@ -1173,60 +1289,10 @@ body.theme-dark .sidebar-nav-container {
                         </div>
                     </div>
                 @else
-                    <div class="py-4 text-center bg-light rounded-3 mb-5 border border-dashed">
+                    <div class="py-4 text-center bg-light rounded-3 mb-3 border border-dashed">
                         <p class="text-muted mb-0 small">Sin cirugías previas registradas para este paciente.</p>
                     </div>
                 @endif
-                
-                <h6 class="fw-bold text-muted text-uppercase mb-2" style="font-size: 0.82rem; letter-spacing: 0.5px;">
-                    <i class="bi bi-plus-circle me-1"></i> Cargar Nuevas Cirugías (1 renglón auto-expandible)
-                </h6>
-                <form action="{{ route('patient.surgeries.store', $patient) }}" method="POST">
-                    @csrf
-                    <div class="row g-3 mb-3">
-                        <!-- OD Box Compacta -->
-                        <div class="col-md-6">
-                            <div class="card border-0 bg-primary bg-opacity-10 shadow-sm rounded-4">
-                                <div class="card-body p-3">
-                                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                                        <span class="fw-bold text-primary d-flex align-items-center gap-2">
-                                            <span class="badge bg-primary rounded-pill px-2 py-1">OD</span> Cirugía Ojo Derecho
-                                        </span>
-                                        <div class="d-flex align-items-center gap-1">
-                                            <small class="text-muted fw-bold">Fecha:</small>
-                                            <input type="date" name="od_date" value="{{ date('Y-m-d') }}" class="form-control form-control-sm bg-white border shadow-none rounded-3" style="width: 145px;">
-                                        </div>
-                                    </div>
-                                    <textarea name="od_notes" rows="1" class="form-control bg-white border shadow-none rounded-3 auto-expand" style="min-height: 38px; resize: none; overflow-y: hidden;" placeholder="Procedimiento OD, tipo de cirugía, LIO utilizada... (se expande al escribir)"></textarea>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- OI Box Compacta -->
-                        <div class="col-md-6">
-                            <div class="card border-0 bg-success bg-opacity-10 shadow-sm rounded-4">
-                                <div class="card-body p-3">
-                                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
-                                        <span class="fw-bold text-success d-flex align-items-center gap-2">
-                                            <span class="badge bg-success rounded-pill px-2 py-1">OI</span> Cirugía Ojo Izquierdo
-                                        </span>
-                                        <div class="d-flex align-items-center gap-1">
-                                            <small class="text-muted fw-bold">Fecha:</small>
-                                            <input type="date" name="oi_date" value="{{ date('Y-m-d') }}" class="form-control form-control-sm bg-white border shadow-none rounded-3" style="width: 145px;">
-                                        </div>
-                                    </div>
-                                    <textarea name="oi_notes" rows="1" class="form-control bg-white border shadow-none rounded-3 auto-expand" style="min-height: 38px; resize: none; overflow-y: hidden;" placeholder="Procedimiento OI, tipo de cirugía, LIO utilizada... (se expande al escribir)"></textarea>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="d-flex justify-content-end mt-2">
-                        <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm d-flex align-items-center gap-2 py-2 border-0" style="background: linear-gradient(135deg, #5e6ad2 0%, #7e448b 100%); font-size: 0.95rem;">
-                            <i class="bi bi-save2 me-1"></i> Guardar Cirugías
-                        </button>
-                    </div>
-                </form>
             </div>
 
             <!-- Tab: Recetas Digitales (Puente RCTA + Historial Clínico) -->
@@ -1937,7 +2003,7 @@ body.theme-dark .sidebar-nav-container {
                                     </div>
                                 @elseif($item->type === 'surgery')
                                     @php $surg = $item->data; @endphp
-                                    <!-- Cirugía en UN SOLO RENGLÓN compacto (Fecha + Ojo + Procedimiento + Cirujano + Borrar) -->
+                                    <!-- Cirugía en UN SOLO RENGLÓN compacto (Fecha + Ojo + Procedimiento + Cirujano + Modificar + Borrar) -->
                                     <div class="surgery-timeline-item py-1.5 px-3 rounded-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
                                          style="margin-left: 1.5rem; background-color: #fafbfc; border: 1px solid rgba(0,0,0,0.07); border-left: 4px solid {{ $surg->eye == 'OD' ? '#0d6efd' : ($surg->eye == 'OI' ? '#198754' : '#6f42c1') }};">
                                         <div class="d-flex align-items-center flex-wrap gap-2" style="font-size: 0.9rem;">
@@ -1953,8 +2019,16 @@ body.theme-dark .sidebar-nav-container {
                                         </div>
                                         <div class="d-flex align-items-center gap-2 ms-auto">
                                             <span class="text-secondary fw-bold" style="font-size: 0.85rem;">Cirujano: {{ $surg->doctor->name ?? 'Staff' }}</span>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-primary rounded-pill fw-bold px-2.5 py-0.5 d-flex align-items-center gap-1"
+                                                    style="font-size: 0.74rem;"
+                                                    onclick="openEditSurgeryModal({{ $surg->id }}, @js($surg->eye), @js($surg->surgery_date ? $surg->surgery_date->format('Y-m-d') : $surg->created_at->format('Y-m-d')), @js($surg->notes), @js($surg->created_by), 'historial')"
+                                                    title="Modificar Cirugía">
+                                                <i class="bi bi-pencil-square"></i> Modificar
+                                            </button>
                                             <form action="{{ route('surgeries.destroy', $surg) }}" method="POST" class="d-inline m-0">
                                                 @csrf @method('DELETE')
+                                                <input type="hidden" name="return_tab" value="historial">
                                                 <button type="submit" class="btn btn-sm btn-outline-danger rounded-pill fw-bold px-2.5 py-0.5 d-flex align-items-center gap-1" style="font-size: 0.74rem;" onclick="return confirm('¿ELIMINAR este registro quirúrgico de la historia clínica?');" title="Borrar Cirugía">
                                                     <i class="bi bi-trash"></i> Borrar
                                                 </button>
@@ -2018,7 +2092,20 @@ body.theme-dark .sidebar-nav-container {
     </div>
 </div>
 
-<!-- Modal para subir estudios -->
+<datalist id="studyTypesDatalist">
+    <option value="OCT Macular / Papilar"></option>
+    <option value="Campo Visual Computarizado"></option>
+    <option value="Fondo de Ojo / Retinografía"></option>
+    <option value="Biometría / IOL Master"></option>
+    <option value="Topografía Corneal"></option>
+    <option value="Ecografía Ocular"></option>
+    <option value="Paquimetría"></option>
+    <option value="Laboratorio Quirúrgico"></option>
+    <option value="Informe Quirúrgico"></option>
+    <option value="Documento General"></option>
+</datalist>
+
+<!-- Modal para subir estudios (con vista previa en miniatura instantánea de Imágenes y PDFs) -->
 <div class="modal fade" id="uploadStudyModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
     <div class="modal-content border-0 rounded-4 shadow-lg">
@@ -2029,13 +2116,19 @@ body.theme-dark .sidebar-nav-container {
       <form action="{{ route('patient.studies.store', $patient) }}" method="POST" enctype="multipart/form-data">
           @csrf
           <div class="modal-body p-4">
-              <div class="mb-4">
-                  <label class="form-label fw-bold text-dark">Explorar Archivo (JPG, PNG, PDF) <span class="text-danger">*</span></label>
-                  <input class="form-control form-control-lg bg-light border-0 shadow-none rounded-3" type="file" name="study_file" required accept=".jpg,.jpeg,.png,.webp,.pdf">
+              <div class="mb-3">
+                  <label class="form-label fw-bold text-dark">Explorar Archivo (Imágenes o PDF) <span class="text-danger">*</span></label>
+                  <input class="form-control form-control-lg bg-light border-0 shadow-none rounded-3" type="file" name="study_file" id="uploadStudyFileInput" required accept="image/*,.jpg,.jpeg,.jfif,.png,.webp,.gif,.bmp,.pdf" onchange="previewUploadStudyFile(this)">
               </div>
-              <div class="mb-4">
+              <!-- Vista previa instantánea antes de subir -->
+              <div id="uploadStudyThumbWrapper" class="d-none mb-3 rounded-4 border overflow-hidden bg-light position-relative text-center" style="height: 165px;">
+                  <img id="uploadStudyImgPreview" src="" alt="Vista previa" class="d-none w-100 h-100" style="object-fit: contain; background: #f8fafc;">
+                  <canvas id="uploadStudyPdfCanvas" class="d-none w-100 h-100" style="object-fit: contain; background: #ffffff;"></canvas>
+                  <span id="uploadStudyThumbBadge" class="badge bg-dark bg-opacity-75 text-white position-absolute top-0 start-0 m-2" style="font-size: 0.7rem;">Vista Previa</span>
+              </div>
+              <div class="mb-3">
                   <label class="form-label fw-bold text-dark">Clasificación del Estudio</label>
-                  <input class="form-control bg-light border-0 shadow-none rounded-3" type="text" name="study_type" placeholder="Ej: Tomografía, OCT, Examen Prequirúrgico...">
+                  <input class="form-control bg-light border-0 shadow-none rounded-3" type="text" name="study_type" list="studyTypesDatalist" placeholder="Ej: OCT Macular / Papilar, Biometría / IOL Master...">
               </div>
               <div class="mb-2">
                   <label class="form-label fw-bold text-dark">Notas / Observaciones</label>
@@ -2070,18 +2163,7 @@ body.theme-dark .sidebar-nav-container {
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label class="form-label text-muted small fw-bold">Tipo de Estudio</label>
-                        <select name="study_type" id="modalEditStudyType" class="form-control bg-light border-0 shadow-none form-select">
-                            <option value="Documento General">Documento General</option>
-                            <option value="OCT Macular / Papilar">OCT Macular / Papilar</option>
-                            <option value="Campo Visual Computarizado">Campo Visual Computarizado</option>
-                            <option value="Fondo de Ojo / Retinografía">Fondo de Ojo / Retinografía</option>
-                            <option value="Ecografía Ocular">Ecografía Ocular</option>
-                            <option value="Topografía Corneal">Topografía Corneal</option>
-                            <option value="Paquimetría">Paquimetría</option>
-                            <option value="Biometría / IOL Master">Biometría / IOL Master</option>
-                            <option value="Laboratorio Quirúrgico">Laboratorio Quirúrgico</option>
-                            <option value="Informe Quirúrgico">Informe Quirúrgico</option>
-                        </select>
+                        <input type="text" name="study_type" id="modalEditStudyType" list="studyTypesDatalist" class="form-control bg-light border-0 shadow-none" placeholder="Ej: OCT Macular / Papilar...">
                     </div>
                     <div class="col-md-6">
                         <label class="form-label text-muted small fw-bold">Fecha del Estudio *</label>
@@ -2097,6 +2179,58 @@ body.theme-dark .sidebar-nav-container {
                 <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
                 <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold" style="background: linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%); border:none;">
                     Guardar Cambios
+                </button>
+            </div>
+        </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Modificar Registro Quirúrgico Específico -->
+<div class="modal fade" id="editSurgeryModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-0 rounded-4 shadow-lg">
+        <div class="modal-header border-bottom-0 pb-0 px-4 pt-4">
+            <h5 class="modal-title fw-bold text-dark"><i class="bi bi-bandaid-fill text-danger me-2"></i>Modificar Registro de Cirugía</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+        </div>
+        <form id="editSurgeryForm" method="POST" action="">
+            @csrf
+            @method('PUT')
+            <input type="hidden" name="return_tab" id="modalEditSurgeryReturnTab" value="cirugias">
+            <div class="modal-body p-4">
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <label class="form-label text-muted small fw-bold">Ojo Operado *</label>
+                        <select name="eye" id="modalEditSurgeryEye" class="form-select bg-light border-0 shadow-none fw-bold" required>
+                            <option value="OD">OD — Ojo Derecho</option>
+                            <option value="OI">OI — Ojo Izquierdo</option>
+                            <option value="AO">AO — Ambos Ojos</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-6">
+                        <label class="form-label text-muted small fw-bold">Fecha de Cirugía *</label>
+                        <input type="date" name="surgery_date" id="modalEditSurgeryDate" class="form-control bg-light border-0 shadow-none" required>
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label text-muted small fw-bold">Cirujano</label>
+                    <select name="created_by" id="modalEditSurgeryDoctor" class="form-select bg-light border-0 shadow-none">
+                        <option value="">Staff / Sin cambio</option>
+                        @foreach($doctors as $doc)
+                            <option value="{{ $doc->id }}">Dr. {{ $doc->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="mb-1">
+                    <label class="form-label text-muted small fw-bold">Procedimiento / Detalle Quirúrgico *</label>
+                    <textarea name="notes" id="modalEditSurgeryNotes" rows="2" class="form-control bg-light border-0 shadow-none rounded-3 auto-expand" required placeholder="Ej: Facoemulsificación + LIO, Avastin intravítreo, Vitrectomía..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer border-top-0 pt-0 px-4 pb-4">
+                <button type="button" class="btn btn-light rounded-pill px-4" data-bs-dismiss="modal">Cancelar</button>
+                <button type="submit" class="btn btn-primary rounded-pill px-4 fw-bold shadow-sm" style="background: linear-gradient(135deg, #5e6ad2 0%, #7e448b 100%); border:none;">
+                    <i class="bi bi-check2-circle me-1"></i> Guardar Modificación
                 </button>
             </div>
         </form>
@@ -2215,13 +2349,176 @@ function filterFichaTopHistory(term) {
 function openEditStudyModal(studyId, originalName, studyType, studyDate, notes) {
     const form = document.getElementById('editStudyForm');
     form.action = `/studies/${studyId}`;
-    document.getElementById('modalEditStudyName').value = originalName;
+    document.getElementById('modalEditStudyName').value = originalName || '';
     document.getElementById('modalEditStudyType').value = studyType || 'Documento General';
-    document.getElementById('modalEditStudyDate').value = studyDate;
+    document.getElementById('modalEditStudyDate').value = studyDate || '';
     document.getElementById('modalEditStudyNotes').value = notes || '';
     const modal = new bootstrap.Modal(document.getElementById('editStudyModal'));
     modal.show();
 }
+
+function openEditSurgeryModal(surgeryId, eye, surgeryDate, notes, doctorId, returnTab) {
+    const form = document.getElementById('editSurgeryForm');
+    form.action = `/surgeries/${surgeryId}`;
+    const eyeEl = document.getElementById('modalEditSurgeryEye');
+    if (eyeEl) eyeEl.value = (eye === 'OD' || eye === 'OI' || eye === 'AO') ? eye : 'OD';
+    const dateEl = document.getElementById('modalEditSurgeryDate');
+    if (dateEl) dateEl.value = surgeryDate || '';
+    const docEl = document.getElementById('modalEditSurgeryDoctor');
+    if (docEl) docEl.value = doctorId || '';
+    const retEl = document.getElementById('modalEditSurgeryReturnTab');
+    if (retEl) retEl.value = returnTab || 'cirugias';
+    const notesEl = document.getElementById('modalEditSurgeryNotes');
+    if (notesEl) {
+        notesEl.value = notes || '';
+    }
+    const modal = new bootstrap.Modal(document.getElementById('editSurgeryModal'));
+    modal.show();
+    setTimeout(() => {
+        if (notesEl) notesEl.dispatchEvent(new Event('input'));
+    }, 120);
+}
+
+// Cargador único de PDF.js (compartido por Miniaturas de Estudios y Extractor RCTA)
+let _pdfJsLoadPromise = null;
+function ensurePdfJsLoaded() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (_pdfJsLoadPromise) return _pdfJsLoadPromise;
+    _pdfJsLoadPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+        s.onload = () => {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            resolve(window.pdfjsLib);
+        };
+        s.onerror = reject;
+        document.head.appendChild(s);
+    });
+    return _pdfJsLoadPromise;
+}
+
+// Renderizar miniatura visual real de la 1ª página de cada estudio PDF (OCT, IOLMaster, Campo Visual, etc.)
+async function renderAllPdfStudyThumbnails() {
+    const boxes = Array.from(document.querySelectorAll('.pdf-study-thumb-box:not([data-rendered="1"])'));
+    if (boxes.length === 0) return;
+
+    let pdfjs;
+    try {
+        pdfjs = await ensurePdfJsLoaded();
+    } catch (e) {
+        boxes.forEach(b => {
+            const hint = b.querySelector('.pdf-thumb-loading-hint');
+            if (hint) hint.classList.add('d-none');
+        });
+        return;
+    }
+
+    for (const box of boxes) {
+        box.setAttribute('data-rendered', '1');
+        const pdfUrl = box.getAttribute('data-pdf-url');
+        const canvas = box.querySelector('.pdf-study-thumb-canvas');
+        const fallback = box.querySelector('.pdf-study-thumb-fallback');
+        const badge = box.querySelector('.pdf-pages-badge');
+        if (!pdfUrl || !canvas) continue;
+
+        try {
+            const loadingTask = pdfjs.getDocument({
+                url: pdfUrl,
+                withCredentials: true,
+                cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
+                cMapPacked: true,
+                standardFontDataUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/',
+            });
+            const pdf = await loadingTask.promise;
+            if (badge && pdf.numPages > 1) {
+                badge.innerHTML = `<i class="bi bi-file-earmark-pdf-fill me-1"></i>PDF · ${pdf.numPages} págs.`;
+            }
+            const page = await pdf.getPage(1);
+            const baseVp = page.getViewport({ scale: 1 });
+            // Escala nítida para miniatura Retina (~520px de ancho)
+            const targetWidth = 520;
+            const scale = Math.min(2.2, Math.max(0.6, targetWidth / (baseVp.width || 600)));
+            const viewport = page.getViewport({ scale });
+
+            canvas.width = Math.floor(viewport.width);
+            canvas.height = Math.floor(viewport.height);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            await page.render({ canvasContext: ctx, viewport }).promise;
+
+            canvas.classList.remove('d-none');
+            if (fallback) fallback.classList.add('d-none');
+        } catch (err) {
+            const hint = box.querySelector('.pdf-thumb-loading-hint');
+            if (hint) hint.classList.add('d-none');
+        }
+    }
+}
+
+// Vista previa instantánea al seleccionar archivo en el modal "Cargar Estudio"
+async function previewUploadStudyFile(input) {
+    const wrapper = document.getElementById('uploadStudyThumbWrapper');
+    const imgEl = document.getElementById('uploadStudyImgPreview');
+    const canvasEl = document.getElementById('uploadStudyPdfCanvas');
+    const badgeEl = document.getElementById('uploadStudyThumbBadge');
+    if (!wrapper || !imgEl || !canvasEl) return;
+
+    if (!input.files || !input.files[0]) {
+        wrapper.classList.add('d-none');
+        return;
+    }
+
+    const file = input.files[0];
+    const nameLower = (file.name || '').toLowerCase();
+    imgEl.classList.add('d-none');
+    canvasEl.classList.add('d-none');
+
+    if (file.type.startsWith('image/') || /\.(jpg|jpeg|jfif|png|webp|gif|bmp|svg|avif)$/i.test(nameLower)) {
+        imgEl.src = URL.createObjectURL(file);
+        imgEl.classList.remove('d-none');
+        if (badgeEl) badgeEl.innerText = 'Miniatura de Imagen';
+        wrapper.classList.remove('d-none');
+    } else if (file.type === 'application/pdf' || nameLower.endsWith('.pdf')) {
+        try {
+            const pdfjs = await ensurePdfJsLoaded();
+            const buf = await file.arrayBuffer();
+            const pdf = await pdfjs.getDocument({
+                data: buf,
+                cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',
+                cMapPacked: true,
+                standardFontDataUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/',
+            }).promise;
+            const page = await pdf.getPage(1);
+            const baseVp = page.getViewport({ scale: 1 });
+            const scale = Math.min(2.0, 520 / (baseVp.width || 600));
+            const vp = page.getViewport({ scale });
+            canvasEl.width = Math.floor(vp.width);
+            canvasEl.height = Math.floor(vp.height);
+            const ctx = canvasEl.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvasEl.width, canvasEl.height);
+            await page.render({ canvasContext: ctx, viewport: vp }).promise;
+            canvasEl.classList.remove('d-none');
+            if (badgeEl) badgeEl.innerText = pdf.numPages > 1 ? `Vista Previa PDF (${pdf.numPages} págs.)` : 'Vista Previa PDF';
+            wrapper.classList.remove('d-none');
+        } catch (e) {
+            wrapper.classList.add('d-none');
+        }
+    } else {
+        wrapper.classList.add('d-none');
+    }
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+    const estudiosTabBtn = document.getElementById('estudios-tab');
+    if (estudiosTabBtn) {
+        estudiosTabBtn.addEventListener('shown.bs.tab', () => renderAllPdfStudyThumbnails());
+    }
+    // Pre-generar las miniaturas PDF en segundo plano para que estén listas al abrir Estudios
+    setTimeout(() => renderAllPdfStudyThumbnails(), 350);
+});
 
 // Lógica de Resumen Espartano de Cirugías
 function initCirugiasSpartan() {
@@ -3095,19 +3392,10 @@ document.getElementById('patientPhotoInput')?.addEventListener('change', functio
         }
 
         try {
-            if (!window.pdfjsLib) {
-                await new Promise((resolve, reject) => {
-                    const s = document.createElement('script');
-                    s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-                    s.onload = resolve;
-                    s.onerror = reject;
-                    document.head.appendChild(s);
-                });
-                window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-            }
+            const pdfjs = await ensurePdfJsLoaded();
 
             const arrayBuffer = await file.arrayBuffer();
-            const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+            const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise;
             let fullText = '';
             for (let i = 1; i <= pdf.numPages; i++) {
                 const page = await pdf.getPage(i);

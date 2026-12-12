@@ -136,6 +136,7 @@ Route::middleware('auth')->group(function () {
 
     // Surgeries specific routes
     Route::post('patients/{patient}/surgeries', [App\Http\Controllers\PatientSurgeryController::class, 'store'])->name('patient.surgeries.store');
+    Route::put('surgeries/{patientSurgery}', [App\Http\Controllers\PatientSurgeryController::class, 'update'])->name('surgeries.update');
     Route::delete('surgeries/{patientSurgery}', [App\Http\Controllers\PatientSurgeryController::class, 'destroy'])->name('surgeries.destroy');
 
     // Digital Prescriptions (RCTA Bridge & Clinical History)

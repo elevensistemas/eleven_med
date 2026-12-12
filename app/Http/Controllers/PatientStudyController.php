@@ -26,17 +26,22 @@ class PatientStudyController extends Controller
         // Define isolated path per patient: patients/{id}/studies/filename
         $path = $file->store("patients/{$patient->id}/studies", 'public');
 
+        $ext = strtolower(trim((string) $file->getClientOriginalExtension(), '.'));
+        if ($ext === '') {
+            $ext = strtolower(trim((string) $file->extension(), '.'));
+        }
+
         PatientStudy::create([
             'patient_id' => $patient->id,
             'file_path' => $path,
-            'file_type' => $file->getClientOriginalExtension(),
+            'file_type' => $ext ?: 'pdf',
             'original_name' => $file->getClientOriginalName(),
             'study_type' => $request->study_type,
             'notes' => $request->notes,
             'uploaded_by' => Auth::id(),
         ]);
 
-        return back()->with('success', 'Estudio médico adjuntado correctamente.')->with('active_tab', 'studies');
+        return back()->with('success', 'Estudio médico adjuntado correctamente.')->with('active_tab', 'estudios');
     }
 
     /**
@@ -129,7 +134,7 @@ class PatientStudyController extends Controller
         $patientStudy->notes = $validated['notes'];
         $patientStudy->save();
 
-        return back()->with('success', 'Datos del estudio médico actualizados correctamente.')->with('active_tab', 'studies');
+        return back()->with('success', 'Datos del estudio médico actualizados correctamente.')->with('active_tab', 'estudios');
     }
 
     /**
@@ -150,6 +155,6 @@ class PatientStudyController extends Controller
 
         $patientStudy->delete();
 
-        return back()->with('success', 'Estudio eliminado de la historia clínica.')->with('active_tab', 'studies');
+        return back()->with('success', 'Estudio eliminado de la historia clínica.')->with('active_tab', 'estudios');
     }
 }

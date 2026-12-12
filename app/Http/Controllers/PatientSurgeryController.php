@@ -59,13 +59,42 @@ class PatientSurgeryController extends Controller
                          ->with('success', $msg);
     }
 
-    public function destroy(PatientSurgery $patientSurgery)
+    public function update(Request $request, PatientSurgery $patientSurgery)
+    {
+        $validated = $request->validate([
+            'eye' => 'required|string|in:OD,OI,AO',
+            'surgery_date' => 'required|date',
+            'notes' => 'required|string|max:2000',
+            'created_by' => 'nullable|exists:users,id',
+            'return_tab' => 'nullable|string|in:cirugias,historial,ultimavisita',
+        ]);
+
+        $patientSurgery->eye = $validated['eye'];
+        $patientSurgery->surgery_date = $validated['surgery_date'];
+        $patientSurgery->notes = trim($validated['notes']);
+        if ($request->has('created_by')) {
+            $patientSurgery->created_by = $validated['created_by'] ?: $patientSurgery->created_by;
+        }
+        $patientSurgery->save();
+
+        $returnTab = $validated['return_tab'] ?? 'cirugias';
+
+        return redirect()->route('patients.show', ['patient' => $patientSurgery->patient_id, 'tab' => $returnTab])
+                         ->with('active_tab', $returnTab)
+                         ->with('success', 'Registro quirúrgico modificado correctamente.');
+    }
+
+    public function destroy(Request $request, PatientSurgery $patientSurgery)
     {
         $patientId = $patientSurgery->patient_id;
+        $returnTab = in_array($request->input('return_tab'), ['cirugias', 'historial', 'ultimavisita'], true)
+            ? $request->input('return_tab')
+            : 'cirugias';
+
         $patientSurgery->delete();
 
-        return redirect()->back()
-                         ->with('active_tab', 'cirugias')
+        return redirect()->route('patients.show', ['patient' => $patientId, 'tab' => $returnTab])
+                         ->with('active_tab', $returnTab)
                          ->with('success', 'Registro quirúrgico eliminado correctamente.');
     }
 }
