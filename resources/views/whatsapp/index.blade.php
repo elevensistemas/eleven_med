@@ -683,33 +683,92 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (btnSendTest) {
-        btnSendTest.addEventListener('click', async function () {
-            const phone = document.getElementById('testPhone').value.trim();
-            const message = document.getElementById('testMessage').value.trim();
+        const triggerSendTest = async function () {
+            const phoneEl = document.getElementById('testPhone');
+            const msgEl = document.getElementById('testMessage');
+            const phone = phoneEl ? phoneEl.value.trim() : '';
+            const message = msgEl ? msgEl.value.trim() : '';
             const resultMsg = document.getElementById('testResultMsg');
-            if (!phone || !message) return alert('Ingresá teléfono y mensaje.');
 
+            if (!phone || !message) {
+                if (resultMsg) {
+                    resultMsg.className = 'small mt-2 text-danger fw-bold';
+                    resultMsg.textContent = '⚠️ Completá el celular destino y el texto del mensaje.';
+                } else {
+                    alert('Ingresá teléfono y mensaje.');
+                }
+                if (!phone && phoneEl) phoneEl.focus();
+                return;
+            }
+
+            const origHtml = btnSendTest.innerHTML;
             btnSendTest.disabled = true;
-            resultMsg.className = 'small mt-2 d-none';
+            btnSendTest.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Enviando...';
+            if (resultMsg) {
+                resultMsg.className = 'small mt-2 text-primary fw-semibold';
+                resultMsg.textContent = '⏳ Enviando mensaje de prueba al WhatsApp conectado...';
+            }
+
             try {
                 const res = await fetch("{{ route('whatsapp.testSend') }}", {
                     method: 'POST',
-                    headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Content-Type': 'application/json' },
+                    headers: {
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
                     body: JSON.stringify({ phone, message })
                 });
                 const data = await res.json();
-                resultMsg.classList.remove('d-none');
-                resultMsg.className = data.success ? 'small mt-2 text-success fw-bold' : 'small mt-2 text-danger fw-bold';
-                resultMsg.textContent = data.success ? (data.message || 'Enviado.') : (data.error || 'Error.');
+                if (resultMsg) {
+                    resultMsg.className = data.success ? 'small mt-2 text-success fw-bold' : 'small mt-2 text-danger fw-bold';
+                    resultMsg.textContent = data.success
+                        ? ('✅ ' + (data.message || 'Mensaje enviado con éxito.'))
+                        : ('❌ ' + (data.error || data.message || 'No se pudo enviar el mensaje.'));
+                }
+                if (data.success && typeof window.spawnToast === 'function') {
+                    window.spawnToast('WhatsApp Enviado', data.message || 'Mensaje de prueba enviado.', 'whatsapp', 'success');
+                }
                 refreshWaHistoryTable();
             } catch (_) {
-                resultMsg.className = 'small mt-2 text-danger fw-bold';
-                resultMsg.textContent = 'Error de conexión.';
+                if (resultMsg) {
+                    resultMsg.className = 'small mt-2 text-danger fw-bold';
+                    resultMsg.textContent = '❌ Error de conexión al enviar la prueba.';
+                }
             } finally {
                 btnSendTest.disabled = false;
+                btnSendTest.innerHTML = origHtml;
+            }
+        };
+
+        btnSendTest.addEventListener('click', triggerSendTest);
+        ['testPhone', 'testMessage'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.addEventListener('keydown', ev => {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        triggerSendTest();
+                    }
+                });
             }
         });
     }
+
+    // Sincronizar estado de conexión en vivo cada 5 segundos (detecta automáticamente cuando abren el .BAT o escanean el QR)
+    setInterval(async () => {
+        try {
+            const r = await fetch("{{ route('whatsapp.status') }}", { headers: { 'Accept': 'application/json' } });
+            const d = await r.json();
+            if (d.status === 'connected') {
+                showConnected(d.phone || 'Conectado');
+            } else if (d.status === 'offline') {
+                showOffline();
+            } else if (panelOffline && !panelOffline.classList.contains('d-none')) {
+                showDisconnected();
+            }
+        } catch (_) {}
+    }, 5000);
 
     @if($serviceStatus === 'qr_ready')
         fetchQrCode();

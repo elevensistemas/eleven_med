@@ -639,6 +639,7 @@
 
     <!-- Hoja Global 100% Responsive (Celulares Vertical/Horizontal y Tablets) -->
     <link rel="stylesheet" href="{{ asset('css/responsive.css') }}?v=20261211a">
+    @stack('styles')
     
     <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
     
@@ -2146,5 +2147,6 @@
         </div>
     </div>
     @endif
+    @stack('scripts')
 </body>
 </html>
