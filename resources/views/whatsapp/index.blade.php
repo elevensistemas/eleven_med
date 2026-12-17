@@ -200,7 +200,7 @@
                                 </label>
                             </div>
 
-                            <!-- Disparador 3: Recordatorio previo 24 / 48 / 72 hs antes -->
+                            <!-- Disparador 3: Recordatorio previo 24 / 48 / 72 hs antes (Turnos Consultorio / Estudios) -->
                             <div class="col-12">
                                 <div class="p-3 rounded-4 border bg-light">
                                     <div class="row g-3 align-items-center">
@@ -209,12 +209,12 @@
                                                 <input class="form-check-input fs-5 mt-1 flex-shrink-0" type="checkbox" name="send_reminder_before" id="chkSendReminderBefore" value="1" {{ !empty($rules['send_reminder_before']) ? 'checked' : '' }}>
                                                 <div>
                                                     <span class="fw-bold text-dark d-block"><i class="bi bi-bell-fill text-success me-1"></i> Recordatorio previo al turno</span>
-                                                    <small class="text-muted">Reenvía recordatorio antes del día de atención.</small>
+                                                    <small class="text-muted">Reenvía recordatorio antes del turno o estudio.</small>
                                                 </div>
                                             </label>
                                         </div>
                                         <div class="col-sm-6 col-md-4">
-                                            <label class="form-label small fw-bold text-muted mb-1">Anticipación</label>
+                                            <label class="form-label small fw-bold text-muted mb-1">Anticipación (Turnos)</label>
                                             <select name="reminder_days_before" class="form-select form-select-sm bg-white rounded-3 shadow-none fw-semibold">
                                                 <option value="1" {{ (int)($rules['reminder_days_before'] ?? 1) === 1 ? 'selected' : '' }}>24 hs antes (1 día antes)</option>
                                                 <option value="2" {{ (int)($rules['reminder_days_before'] ?? 1) === 2 ? 'selected' : '' }}>48 hs antes (2 días antes)</option>
@@ -229,13 +229,57 @@
                                     </div>
                                 </div>
                             </div>
+
+                            <!-- Disparador 4: Recordatorio Pre-Quirúrgico (Agenda de Cirugías) -->
+                            <div class="col-12">
+                                <div class="p-3 rounded-4 border" style="background: linear-gradient(135deg, #fff1f2 0%, #fff 100%); border-color: #fecdd3 !important;">
+                                    <div class="row g-3 align-items-center">
+                                        <div class="col-md-6">
+                                            <label class="d-flex align-items-start gap-3 mb-0" style="cursor: pointer;">
+                                                <input class="form-check-input fs-5 mt-1 flex-shrink-0" type="checkbox" name="send_surgery_reminder_before" id="chkSendSurgeryReminderBefore" value="1" {{ (!array_key_exists('send_surgery_reminder_before', $rules) || !empty($rules['send_surgery_reminder_before'])) ? 'checked' : '' }}>
+                                                <div>
+                                                    <span class="fw-bold d-block" style="color: #be123c;"><i class="bi bi-heart-pulse-fill text-danger me-1"></i> Recordatorio Pre-Quirúrgico (Agenda de Cirugías)</span>
+                                                    <small class="text-muted">Envía indicaciones pre-quirúrgicas automáticas antes de la fecha de cirugía.</small>
+                                                </div>
+                                            </label>
+                                        </div>
+                                        <div class="col-sm-6 col-md-6">
+                                            <label class="form-label small fw-bold mb-1" style="color: #be123c;">Anticipación Pre-Cirugía</label>
+                                            <select name="surgery_reminder_days_before" class="form-select form-select-sm bg-white rounded-3 shadow-none fw-semibold" style="border-color: #fda4af;">
+                                                <option value="1" {{ (int)($rules['surgery_reminder_days_before'] ?? 1) === 1 ? 'selected' : '' }}>24 hs antes de la cirugía (1 día antes)</option>
+                                                <option value="2" {{ (int)($rules['surgery_reminder_days_before'] ?? 1) === 2 ? 'selected' : '' }}>48 hs antes de la cirugía (2 días antes)</option>
+                                                <option value="3" {{ (int)($rules['surgery_reminder_days_before'] ?? 1) === 3 ? 'selected' : '' }}>72 hs antes de la cirugía (3 días antes)</option>
+                                                <option value="7" {{ (int)($rules['surgery_reminder_days_before'] ?? 1) === 7 ? 'selected' : '' }}>7 días antes de la cirugía (1 semana)</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
-                        <!-- BLOQUE B: ¿A QUIÉN ENVIAR? -->
+                        <!-- BLOQUE B: ¿A QUIÉN Y QUÉ AGENDAS ENVIAR? -->
                         <h6 class="fw-bold text-dark small text-uppercase mb-2" style="letter-spacing: 0.5px;">
-                            <i class="bi bi-people-fill text-primary me-1"></i> B. ¿A quiénes se les envía?
+                            <i class="bi bi-people-fill text-primary me-1"></i> B. ¿A quiénes y a qué Agendas se les envía?
                         </h6>
                         <div class="p-3 rounded-4 border bg-light mb-4">
+                            <input type="hidden" name="notify_types_present" value="1">
+                            <div class="mb-3 pb-3 border-bottom">
+                                <label class="form-label small fw-bold text-muted mb-2 d-block">Tipos de Agenda habilitados para envío automático por WhatsApp</label>
+                                <div class="d-flex flex-wrap gap-3">
+                                    <label class="px-3 py-2 rounded-pill bg-white border d-inline-flex align-items-center gap-2 shadow-xs" style="cursor: pointer;">
+                                        <input class="form-check-input m-0" type="checkbox" name="notify_medica" value="1" {{ (!array_key_exists('notify_medica', $rules) || !empty($rules['notify_medica'])) ? 'checked' : '' }}>
+                                        <span class="small fw-bold text-primary"><i class="bi bi-calendar2-check-fill me-1"></i>Agenda de Turnos (Consultorio)</span>
+                                    </label>
+                                    <label class="px-3 py-2 rounded-pill bg-white border d-inline-flex align-items-center gap-2 shadow-xs" style="cursor: pointer; border-color: #fda4af !important;">
+                                        <input class="form-check-input m-0" type="checkbox" name="notify_cirugia" value="1" {{ (!array_key_exists('notify_cirugia', $rules) || !empty($rules['notify_cirugia'])) ? 'checked' : '' }}>
+                                        <span class="small fw-bold text-danger"><i class="bi bi-heart-pulse-fill me-1"></i>Agenda de Cirugías (Quirófano)</span>
+                                    </label>
+                                    <label class="px-3 py-2 rounded-pill bg-white border d-inline-flex align-items-center gap-2 shadow-xs" style="cursor: pointer;">
+                                        <input class="form-check-input m-0" type="checkbox" name="notify_tecnica" value="1" {{ (!array_key_exists('notify_tecnica', $rules) || !empty($rules['notify_tecnica'])) ? 'checked' : '' }}>
+                                        <span class="small fw-bold" style="color:#0f766e;"><i class="bi bi-eyedropper me-1"></i>Estudios / Técnicas</span>
+                                    </label>
+                                </div>
+                            </div>
                             <div class="row g-3 align-items-center">
                                 <div class="col-md-6">
                                     <label class="form-label small fw-bold text-muted mb-1">Agendas / Profesionales incluidos</label>
@@ -272,33 +316,48 @@
                             </div>
                         </div>
 
-                        <!-- BLOQUE C: ¿CÓMO SE ENVÍA? (PLANTILLAS POR EVENTO) -->
+                        <!-- BLOQUE C: ¿CÓMO SE ENVÍA? (PLANTILLAS POR EVENTO Y TIPO DE AGENDA) -->
                         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                             <h6 class="fw-bold text-dark small text-uppercase mb-0" style="letter-spacing: 0.5px;">
-                                <i class="bi bi-chat-left-text-fill text-primary me-1"></i> C. Mensajes / Plantillas por Momento
+                                <i class="bi bi-chat-left-text-fill text-primary me-1"></i> C. Mensajes / Plantillas (Turnos vs. Cirugías)
                             </h6>
                             <div class="d-flex flex-wrap gap-1 align-items-center">
                                 <span class="text-muted" style="font-size: 0.72rem;">Insertar variable:</span>
-                                @foreach(['{nombre}', '{apellido}', '{fecha_turno}', '{hora_turno}', '{medico}', '{clinica}'] as $vTag)
+                                @foreach(['{nombre}', '{apellido}', '{fecha_turno}', '{hora_turno}', '{medico}', '{motivo}', '{clinica}'] as $vTag)
                                     <button type="button" class="btn btn-sm btn-light border py-0 px-2 rounded-pill var-btn" style="font-size: 0.72rem;" data-var="{{ $vTag }}"><code>{{ $vTag }}</code></button>
                                 @endforeach
                             </div>
                         </div>
 
-                        <ul class="nav nav-pills gap-2 mb-2" id="waTemplateTabs" role="tablist">
+                        <ul class="nav nav-pills gap-2 mb-2 flex-wrap" id="waTemplateTabs" role="tablist">
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link active rounded-pill py-1 px-3 small fw-bold" data-bs-toggle="pill" data-bs-target="#tabTplNew" type="button">
-                                    <i class="bi bi-lightning-charge me-1"></i> 1. Al Agendar (Instante)
+                                    <i class="bi bi-lightning-charge me-1"></i> Turno: Al Agendar
                                 </button>
                             </li>
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link rounded-pill py-1 px-3 small fw-bold" data-bs-toggle="pill" data-bs-target="#tabTplResched" type="button">
-                                    <i class="bi bi-arrow-repeat me-1"></i> 2. Al Reprogramar
+                                    <i class="bi bi-arrow-repeat me-1"></i> Turno: Reprogramar
                                 </button>
                             </li>
                             <li class="nav-item" role="presentation">
                                 <button class="nav-link rounded-pill py-1 px-3 small fw-bold" data-bs-toggle="pill" data-bs-target="#tabTplRem" type="button">
-                                    <i class="bi bi-bell me-1"></i> 3. Recordatorio 24/48 hs antes
+                                    <i class="bi bi-bell me-1"></i> Turno: Recordatorio
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link rounded-pill py-1 px-3 small fw-bold border border-danger border-opacity-25" data-bs-toggle="pill" data-bs-target="#tabTplSurgNew" type="button" style="color: #be123c;">
+                                    <i class="bi bi-heart-pulse-fill me-1"></i> Cirugía: Al Programar
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link rounded-pill py-1 px-3 small fw-bold border border-danger border-opacity-25" data-bs-toggle="pill" data-bs-target="#tabTplSurgResched" type="button" style="color: #be123c;">
+                                    <i class="bi bi-arrow-repeat me-1"></i> Cirugía: Reprogramar
+                                </button>
+                            </li>
+                            <li class="nav-item" role="presentation">
+                                <button class="nav-link rounded-pill py-1 px-3 small fw-bold border border-danger border-opacity-25" data-bs-toggle="pill" data-bs-target="#tabTplSurgRem" type="button" style="color: #be123c;">
+                                    <i class="bi bi-bell-fill me-1"></i> Cirugía: Recordatorio Pre-Qx
                                 </button>
                             </li>
                         </ul>
@@ -312,6 +371,18 @@
                             </div>
                             <div class="tab-pane fade" id="tabTplRem" role="tabpanel">
                                 <textarea name="template_reminder" id="tplReminder" rows="3" class="form-control rounded-3 shadow-none wa-tpl-textarea">{{ old('template_reminder', $rules['template_reminder']) }}</textarea>
+                            </div>
+                            <div class="tab-pane fade" id="tabTplSurgNew" role="tabpanel">
+                                <div class="small fw-bold mb-1" style="color: #be123c;"><i class="bi bi-heart-pulse-fill me-1"></i>Mensaje al programar una Cirugía (podés usar <code>{motivo}</code> para indicar procedimiento y ojo)</div>
+                                <textarea name="template_surgery_instant_new" id="tplSurgeryInstantNew" rows="3" class="form-control rounded-3 shadow-none wa-tpl-textarea" style="border-color: #fda4af; background: #fffafb;">{{ old('template_surgery_instant_new', $rules['template_surgery_instant_new'] ?? '') }}</textarea>
+                            </div>
+                            <div class="tab-pane fade" id="tabTplSurgResched" role="tabpanel">
+                                <div class="small fw-bold mb-1" style="color: #be123c;"><i class="bi bi-arrow-repeat me-1"></i>Mensaje al reprogramar fecha/hora de una Cirugía</div>
+                                <textarea name="template_surgery_instant_reschedule" id="tplSurgeryInstantReschedule" rows="3" class="form-control rounded-3 shadow-none wa-tpl-textarea" style="border-color: #fda4af; background: #fffafb;">{{ old('template_surgery_instant_reschedule', $rules['template_surgery_instant_reschedule'] ?? '') }}</textarea>
+                            </div>
+                            <div class="tab-pane fade" id="tabTplSurgRem" role="tabpanel">
+                                <div class="small fw-bold mb-1" style="color: #be123c;"><i class="bi bi-bell-fill me-1"></i>Recordatorio Pre-Quirúrgico automático (24/48/72 hs antes de la Cirugía)</div>
+                                <textarea name="template_surgery_reminder" id="tplSurgeryReminder" rows="3" class="form-control rounded-3 shadow-none wa-tpl-textarea" style="border-color: #fda4af; background: #fffafb;">{{ old('template_surgery_reminder', $rules['template_surgery_reminder'] ?? '') }}</textarea>
                             </div>
                         </div>
 
@@ -337,12 +408,21 @@
                     </div>
                     <div class="col-lg-7">
                         <form id="manualBatchForm" onsubmit="submitManualBatch(event)" class="row g-2 align-items-end justify-content-lg-end">
-                            <div class="col-sm-4">
-                                <label class="form-label small fw-bold text-muted mb-1">Turnos del día</label>
+                            <div class="col-sm-3">
+                                <label class="form-label small fw-bold text-muted mb-1">Fecha objetivo</label>
                                 <input type="date" id="batchTargetDate" class="form-control form-control-sm rounded-3 bg-light" value="{{ now()->addDay()->format('Y-m-d') }}" required>
                             </div>
-                            <div class="col-sm-4">
-                                <label class="form-label small fw-bold text-muted mb-1">Agenda / Médico</label>
+                            <div class="col-sm-3">
+                                <label class="form-label small fw-bold text-muted mb-1">Tipo de Agenda</label>
+                                <select id="batchAgendaType" class="form-select form-select-sm rounded-3 bg-light fw-semibold">
+                                    <option value="all">Todas las agendas</option>
+                                    <option value="cirugia">❤️‍🩹 Solo Cirugías</option>
+                                    <option value="medica">📅 Solo Turnos Consultorio</option>
+                                    <option value="tecnica">🔬 Solo Estudios / Técnicas</option>
+                                </select>
+                            </div>
+                            <div class="col-sm-3">
+                                <label class="form-label small fw-bold text-muted mb-1">Profesional</label>
                                 <select id="batchDoctorId" class="form-select form-select-sm rounded-3 bg-light">
                                     <option value="all">Todos los profesionales</option>
                                     @foreach($doctors as $doc)
@@ -350,9 +430,9 @@
                                     @endforeach
                                 </select>
                             </div>
-                            <div class="col-sm-4">
+                            <div class="col-sm-3">
                                 <button type="submit" id="btnSendBatch" class="btn btn-primary btn-sm rounded-pill w-100 py-2 fw-bold shadow-sm">
-                                    <i class="bi bi-whatsapp me-1"></i> Enviar Tanda de ese Día
+                                    <i class="bi bi-whatsapp me-1"></i> Enviar Tanda
                                 </button>
                             </div>
                             <div class="col-12 d-flex justify-content-between align-items-center mt-1">
@@ -500,6 +580,7 @@ async function submitManualBatch(e) {
     e.preventDefault();
     const btn = document.getElementById('btnSendBatch');
     const targetDate = document.getElementById('batchTargetDate').value;
+    const agendaType = document.getElementById('batchAgendaType')?.value || 'all';
     const doctorId = document.getElementById('batchDoctorId').value;
     const forceResend = document.getElementById('batchForceResend').checked;
 
@@ -515,7 +596,7 @@ async function submitManualBatch(e) {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json'
             },
-            body: JSON.stringify({ target_date: targetDate, doctor_id: doctorId, force_resend: forceResend })
+            body: JSON.stringify({ target_date: targetDate, agenda_type: agendaType, doctor_id: doctorId, force_resend: forceResend })
         });
         const data = await res.json();
         alert(data.message || (data.success ? 'Tanda encolada.' : 'No se encontraron turnos.'));

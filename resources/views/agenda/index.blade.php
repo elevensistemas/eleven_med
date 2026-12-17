@@ -88,6 +88,8 @@ body.theme-dark .cal-day.partial-block {
 .slot-free { border-left: 4px solid #198754; cursor: pointer; }
 .slot-free:hover { background: #f4fbf6; border-color: #198754; }
 .slot-booked { border-left: 4px solid #198754; background: #f4fbf6; }
+.slot-booked-surgery { border-left: 5px solid #e11d48 !important; background: #fff5f7 !important; }
+body.theme-dark .slot-booked-surgery { background-color: rgba(225, 29, 72, 0.14) !important; border-left-color: #fb7185 !important; }
 .slot-extra { 
     margin-left: 24px !important; 
     border-left: 5px solid #f59e0b !important; 
@@ -122,84 +124,108 @@ body.theme-dark .cal-day.available:hover {
 }
 </style>
 
-<!-- Barra Superior: Filtro por Tipo de Agenda + Leyenda Global -->
+<!-- Barra Superior: Selector Claro entre Agenda de Turnos, Agenda de Cirugías y Estudios -->
 @php
     $unitsList = $agendaUnits ?? [];
     $medCount = collect($unitsList)->where('agenda_type', 'medica')->count();
+    $qxCount  = collect($unitsList)->where('agenda_type', 'cirugia')->count();
     $tecCount = collect($unitsList)->where('agenda_type', 'tecnica')->count();
 @endphp
-<div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4">
+<div class="modern-card p-3 mb-4 border-0 shadow-sm d-flex align-items-center justify-content-between flex-wrap gap-3">
     <div class="d-flex align-items-center gap-2 flex-wrap">
-        <button type="button" class="btn btn-sm btn-primary rounded-pill px-3 fw-bold agenda-filter-btn" data-filter="all" onclick="filterAgendasByType('all', this)">
-            <i class="bi bi-grid-fill me-1"></i> Todas las Agendas ({{ count($unitsList) }})
+        <span class="small fw-bold text-uppercase text-muted me-1" style="font-size: 0.72rem; letter-spacing: 0.5px;">
+            <i class="bi bi-funnel-fill text-primary me-1"></i>Ver Agenda:
+        </span>
+        <button type="button" class="btn btn-sm btn-primary text-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn shadow-sm" data-filter="all" onclick="filterAgendasByType('all', this)">
+            <i class="bi bi-grid-fill me-1"></i> Todas ({{ count($unitsList) }})
         </button>
-        <button type="button" class="btn btn-sm btn-outline-primary bg-white rounded-pill px-3 fw-bold agenda-filter-btn" data-filter="medica" onclick="filterAgendasByType('medica', this)">
-            <i class="bi bi-heart-pulse-fill text-danger me-1"></i> Agendas Médicas ({{ $medCount }})
+        <button type="button" class="btn btn-sm btn-outline-primary bg-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn" data-filter="medica" onclick="filterAgendasByType('medica', this)">
+            <i class="bi bi-calendar2-check-fill text-primary me-1"></i> Agenda de Turnos ({{ $medCount }})
         </button>
-        <button type="button" class="btn btn-sm btn-outline-success bg-white rounded-pill px-3 fw-bold agenda-filter-btn" data-filter="tecnica" onclick="filterAgendasByType('tecnica', this)">
-            <i class="bi bi-eyedropper text-success me-1"></i> Agendas Técnicas / Estudios ({{ $tecCount }})
+        <button type="button" class="btn btn-sm btn-outline-danger bg-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn" data-filter="cirugia" onclick="filterAgendasByType('cirugia', this)">
+            <i class="bi bi-heart-pulse-fill text-danger me-1"></i> Agenda de Cirugías ({{ $qxCount }})
         </button>
-        <a href="{{ route('agenda.settings') }}" class="btn btn-sm btn-light border rounded-pill px-3 fw-semibold text-secondary">
+        <button type="button" class="btn btn-sm btn-outline-success bg-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn" data-filter="tecnica" onclick="filterAgendasByType('tecnica', this)">
+            <i class="bi bi-eyedropper text-success me-1"></i> Estudios / Técnicas ({{ $tecCount }})
+        </button>
+        <a href="{{ route('agenda.settings') }}" class="btn btn-sm btn-light border rounded-pill px-3 py-1.5 fw-semibold text-secondary">
             <i class="bi bi-gear-fill me-1"></i> Configurar Horarios
         </a>
     </div>
 
     <div class="d-flex align-items-center flex-wrap gap-3">
-        <div class="d-flex align-items-center gap-2">
-            <div style="width:16px; height:16px; border-radius:50%; background: linear-gradient(135deg, #20c997 0%, #198754 100%); box-shadow: 0 2px 6px rgba(32, 201, 151, 0.4);"></div> 
-            <small class="text-muted fw-bold text-uppercase" style="letter-spacing: 0.5px; font-size: 0.74rem;">Día Habilitado</small>
+        <div class="d-flex align-items-center gap-1.5">
+            <div style="width:14px; height:14px; border-radius:50%; background: linear-gradient(135deg, #20c997 0%, #198754 100%);"></div> 
+            <small class="text-muted fw-bold text-uppercase" style="font-size: 0.7rem;">Habilitado</small>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <div style="width:16px; height:16px; border-radius:50%; background: linear-gradient(135deg, #f3e8ff 0%, #d8b4fe 100%); border: 2px solid #9333ea;"></div> 
-            <small class="text-muted fw-bold text-uppercase" style="letter-spacing: 0.5px; font-size: 0.74rem;">Parcialmente Bloqueado</small>
+        <div class="d-flex align-items-center gap-1.5">
+            <div style="width:14px; height:14px; border-radius:50%; background: linear-gradient(135deg, #f3e8ff 0%, #d8b4fe 100%); border: 2px solid #9333ea;"></div> 
+            <small class="text-muted fw-bold text-uppercase" style="font-size: 0.7rem;">Parcial Bloq.</small>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <div style="width:16px; height:16px; border-radius:50%; background: #fff3cd; border: 2px solid #ffc107;"></div> 
-            <small class="text-muted fw-bold text-uppercase" style="letter-spacing: 0.5px; font-size: 0.74rem;">Día Bloqueado</small>
+        <div class="d-flex align-items-center gap-1.5">
+            <div style="width:14px; height:14px; border-radius:50%; background: #fff3cd; border: 2px solid #ffc107;"></div> 
+            <small class="text-muted fw-bold text-uppercase" style="font-size: 0.7rem;">Bloqueado</small>
         </div>
-        <div class="d-flex align-items-center gap-2">
-            <div style="width:16px; height:16px; border-radius:50%; background: linear-gradient(135deg, #ff6b6b 0%, #dc3545 100%); box-shadow: 0 2px 6px rgba(220, 53, 69, 0.3);"></div> 
-            <small class="text-muted fw-bold text-uppercase" style="letter-spacing: 0.5px; font-size: 0.74rem;">Día Saturado</small>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-            <div style="width:16px; height:16px; border-radius:50%; background-color: transparent; border: 2px solid #ccc;"></div> 
-            <small class="text-muted fw-bold text-uppercase" style="letter-spacing: 0.5px; font-size: 0.74rem;">Sin Consultorio Habitual</small>
+        <div class="d-flex align-items-center gap-1.5">
+            <div style="width:14px; height:14px; border-radius:50%; background: linear-gradient(135deg, #ff6b6b 0%, #dc3545 100%);"></div> 
+            <small class="text-muted fw-bold text-uppercase" style="font-size: 0.7rem;">Saturado</small>
         </div>
     </div>
 </div>
 
-<!-- Iterar por Cada Unidad de Agenda (Médicas + Técnicas / Estudios) -->
+<!-- Iterar por Cada Unidad de Agenda (Turnos Médicos + Agenda de Cirugías + Técnicas / Estudios) -->
 @foreach($unitsList as $u)
 @php
     $uid = $u['uid'];
+    $isCirugia = ($u['agenda_type'] === 'cirugia');
     $isTecnica = ($u['agenda_type'] === 'tecnica');
-    $headerGradient = $isTecnica
-        ? 'background: linear-gradient(90deg, rgba(16, 185, 129, 0.1) 0%, transparent 100%); border-bottom: 2px solid rgba(16, 185, 129, 0.18);'
-        : 'background: linear-gradient(90deg, rgba(94, 106, 210, 0.08) 0%, transparent 100%); border-bottom: 2px solid rgba(94, 106, 210, 0.1);';
-    $avatarBg = $isTecnica
-        ? 'background: linear-gradient(135deg, #10b981 0%, #059669 100%);'
-        : 'background: linear-gradient(135deg, #5e6ad2 0%, #7e448b 100%);';
+
+    if ($isCirugia) {
+        $headerGradient = 'background: linear-gradient(90deg, rgba(225, 29, 72, 0.13) 0%, rgba(244, 63, 94, 0.02) 100%); border-bottom: 2px solid rgba(225, 29, 72, 0.22);';
+        $avatarBg = 'background: linear-gradient(135deg, #e11d48 0%, #9f1239 100%);';
+        $borderCol = 'rgba(225, 29, 72, 0.32)';
+        $unitIcon = 'bi-heart-pulse-fill';
+    } elseif ($isTecnica) {
+        $headerGradient = 'background: linear-gradient(90deg, rgba(16, 185, 129, 0.1) 0%, transparent 100%); border-bottom: 2px solid rgba(16, 185, 129, 0.18);';
+        $avatarBg = 'background: linear-gradient(135deg, #10b981 0%, #059669 100%);';
+        $borderCol = 'rgba(16, 185, 129, 0.25)';
+        $unitIcon = 'bi-eyedropper';
+    } else {
+        $headerGradient = 'background: linear-gradient(90deg, rgba(94, 106, 210, 0.08) 0%, transparent 100%); border-bottom: 2px solid rgba(94, 106, 210, 0.1);';
+        $avatarBg = 'background: linear-gradient(135deg, #5e6ad2 0%, #7e448b 100%);';
+        $borderCol = 'rgba(94, 106, 210, 0.16)';
+        $unitIcon = 'bi-person-fill';
+    }
 @endphp
-<div class="modern-card p-0 mb-4 shadow-sm overflow-hidden agenda-unit-card" data-agenda-type="{{ $u['agenda_type'] }}" style="border: 2px solid {{ $isTecnica ? 'rgba(16, 185, 129, 0.25)' : 'rgba(94, 106, 210, 0.15)' }}; border-radius: 20px; box-shadow: 0 10px 40px rgba(94, 106, 210, 0.08) !important;">
+<div class="modern-card p-0 mb-4 shadow-sm overflow-hidden agenda-unit-card" data-agenda-type="{{ $u['agenda_type'] }}" style="border: 2px solid {{ $borderCol }}; border-radius: 20px; box-shadow: 0 10px 40px rgba(94, 106, 210, 0.08) !important;">
     <div class="px-4 py-3 d-flex align-items-center justify-content-between flex-wrap gap-2" style="{{ $headerGradient }}">
         <div class="d-flex align-items-center gap-3 flex-wrap">
             <h6 class="fw-bold mb-0 text-dark d-flex align-items-center" style="font-size: 1.08rem;">
                 <div class="rounded-circle text-white d-inline-flex align-items-center justify-content-center me-3 shadow-sm" style="width: 36px; height: 36px; {{ $avatarBg }}">
-                    <i class="bi {{ $isTecnica ? 'bi-eyedropper' : 'bi-person-fill' }}" style="font-size: 1.05rem;"></i>
+                    <i class="bi {{ $unitIcon }}" style="font-size: 1.05rem;"></i>
                 </div>
                 {{ $u['display_title'] }}
             </h6>
-            @if($isTecnica)
+            @if($isCirugia)
+                <span class="badge bg-danger text-white rounded-pill px-3 py-1 fw-bold shadow-sm">
+                    <i class="bi bi-bandaid-fill me-1"></i> Quirófano / Agenda de Cirugías
+                </span>
+            @elseif($isTecnica)
                 <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 fw-bold">
                     <i class="bi bi-sliders2-vertical me-1"></i> Técnica / Estudios
                 </span>
             @else
                 <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 fw-bold">
-                    <i class="bi bi-heart-pulse me-1"></i> Agenda Médica
+                    <i class="bi bi-calendar2-check me-1"></i> Agenda de Turnos
                 </span>
             @endif
         </div>
         <div class="d-flex align-items-center gap-2">
+            @if(!$u['has_config'])
+                <a href="{{ route('agenda.settings') }}" class="btn btn-sm btn-outline-secondary bg-white rounded-pill px-3 fw-bold">
+                    <i class="bi bi-clock me-1"></i> Definir Horarios
+                </a>
+            @endif
             <button type="button" class="btn btn-outline-warning btn-sm rounded-pill px-3 fw-bold text-dark shadow-sm" onclick="openDirectBlockModal('{{ $uid }}', '{{ addslashes($u['display_title']) }}')">
                 <i class="bi bi-shield-lock-fill me-1"></i> Bloquear Días / Franja
             </button>
@@ -273,12 +299,15 @@ body.theme-dark .cal-day.available:hover {
 </div>
 @endforeach
 
-<!-- Modal: Generar Turno (Reutilizado) -->
+<!-- Modal: Generar Turno o Programar Cirugía (Adaptativo según Tipo de Agenda) -->
 <div class="modal fade" id="newAppointmentModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered modal-lg">
     <div class="modal-content border-0 rounded-4 shadow">
-        <div class="modal-header border-bottom-0 pb-0">
-            <h5 class="modal-title fw-bold"><i class="bi bi-calendar-event text-primary me-2"></i>Agendar Paciente</h5>
+        <div class="modal-header border-bottom-0 pb-0 d-flex justify-content-between align-items-center">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h5 class="modal-title fw-bold mb-0" id="newAppointmentModalTitle"><i class="bi bi-calendar-event text-primary me-2"></i>Agendar Paciente</h5>
+                <span id="newAppointmentTypeBadge" class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 fw-bold">Agenda de Turnos</span>
+            </div>
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <form action="{{ route('agenda.store') }}" method="POST" id="newAppointmentForm">
@@ -289,6 +318,16 @@ body.theme-dark .cal-day.available:hover {
             
             <div class="modal-body p-4">
                 <div class="row g-3">
+                    <!-- Selector directo para diferenciar o cambiar entre Agenda de Turnos, Cirugías o Estudios -->
+                    <div class="col-md-12">
+                        <label class="form-label text-muted small fw-bold mb-1">Agenda Destino (Turnos vs Cirugías vs Estudios) *</label>
+                        <select id="modalAgendaTargetSwitcher" class="form-select bg-light border shadow-none fw-bold rounded-3" onchange="onModalAgendaUnitSwitch(this.value)">
+                            @foreach($unitsList as $u)
+                                <option value="{{ $u['uid'] }}">{{ $u['short_option'] }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
                     <div class="col-md-12 position-relative">
                         <label class="form-label text-muted small fw-bold">Buscar Paciente Existente *</label>
                         <!-- Hidden input for the final selected patient ID -->
@@ -322,27 +361,28 @@ body.theme-dark .cal-day.available:hover {
                         </div>
                     </div>
 
-                    <div class="col-md-6">
-                        <label class="form-label text-muted small fw-bold">Fecha del Turno *</label>
-                        <input type="date" name="date" class="form-control bg-light border-0 shadow-none" id="formDateSelect" required readonly>
+                    <div class="col-md-4">
+                        <label class="form-label text-muted small fw-bold">Fecha *</label>
+                        <input type="date" name="date" class="form-control bg-light border-0 shadow-none" id="formDateSelect" required>
                     </div>
 
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <label class="form-label text-muted small fw-bold">Horario de Inicio *</label>
                         <input type="time" name="time" class="form-control bg-light border-0 shadow-none" id="formTimeSelect" required>
                     </div>
                     
-                    <div class="col-md-6">
-                        <label class="form-label text-muted small fw-bold">Duración Estimada (Minutos)</label>
-                        <input type="number" name="duration_minutes" class="form-control bg-light border-0 shadow-none" id="formDurationSelect" required readonly>
+                    <div class="col-md-4">
+                        <label class="form-label text-muted small fw-bold">Duración (Minutos)</label>
+                        <input type="number" name="duration_minutes" class="form-control bg-light border-0 shadow-none" id="formDurationSelect" required>
                     </div>
 
                     <div class="col-md-12">
                         <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label text-muted small fw-bold mb-0">Motivo / Notas rápidas</label>
+                            <label class="form-label text-muted small fw-bold mb-0" id="appointmentReasonLabel">Motivo / Notas rápidas</label>
                             <span class="text-muted small" style="font-size: 0.72rem;">Presets rápidos:</span>
                         </div>
-                        <div class="d-flex flex-wrap gap-1 mb-2">
+                        <!-- Presets para Turnos / Estudios -->
+                        <div class="d-flex flex-wrap gap-1 mb-2" id="presetsRegularGroup">
                             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Control')">Control</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Anteojos / Refracción')">Anteojos</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Fondo de Ojo')">Fondo de Ojo</button>
@@ -350,12 +390,23 @@ body.theme-dark .cal-day.available:hover {
                             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Estudios Visuales')">Estudio</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill py-0 px-2" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Urgencia')">Urgencia</button>
                         </div>
+                        <!-- Presets exclusivos para Agenda de Cirugías -->
+                        <div class="d-none flex-wrap gap-1 mb-2" id="presetsCirugiaGroup">
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Catarata (Faco + LIO)')">Catarata (Faco + LIO)</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Inyección Intravítrea (Avastin / Eylea)')">Inyección Intravítrea</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Cirugía Refractiva / Lasik')">Lasik / Refractiva</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Vitrectomía')">Vitrectomía</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger rounded-pill py-0 px-2 fw-semibold" style="font-size: 0.72rem;" onclick="setAppointmentReasonPreset('Cirugía de Pterigion')">Pterigion</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 fw-bold text-primary" style="font-size: 0.72rem;" onclick="appendSurgeryEyeTag('OD')">+ Ojo OD</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 fw-bold text-success" style="font-size: 0.72rem;" onclick="appendSurgeryEyeTag('OI')">+ Ojo OI</button>
+                            <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 fw-bold text-dark" style="font-size: 0.72rem;" onclick="appendSurgeryEyeTag('AO')">+ Ambos Ojos (AO)</button>
+                        </div>
                         <input type="text" name="reason" id="appointmentReasonInput" class="form-control bg-light border-0 shadow-none" placeholder="Ej: Control, Anteojos, Fondo de ojo...">
                     </div>
                     <div class="col-md-12">
                         <input type="hidden" name="send_whatsapp_present" value="1">
                         <div class="form-check form-switch p-2 px-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25 d-flex align-items-center justify-content-between">
-                            <label class="form-check-label fw-bold text-dark small mb-0" for="newApptSendWhatsapp">
+                            <label class="form-check-label fw-bold text-dark small mb-0" for="newApptSendWhatsapp" id="newApptWhatsappLabel">
                                 <i class="bi bi-whatsapp text-success me-1"></i> Enviar confirmación por WhatsApp al instante (según reglas activas)
                             </label>
                             <input class="form-check-input ms-2" type="checkbox" name="send_whatsapp" id="newApptSendWhatsapp" value="1" checked>
@@ -725,17 +776,23 @@ body.theme-dark .cal-day.available:hover {
 
     function filterAgendasByType(type, btnEl) {
         document.querySelectorAll('.agenda-filter-btn').forEach(b => {
-            b.classList.remove('btn-primary', 'btn-success', 'text-white');
-            if (b.getAttribute('data-filter') === 'tecnica') {
-                b.className = 'btn btn-sm btn-outline-success bg-white rounded-pill px-3 fw-bold agenda-filter-btn';
+            const f = b.getAttribute('data-filter');
+            if (f === 'cirugia') {
+                b.className = 'btn btn-sm btn-outline-danger bg-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn';
+            } else if (f === 'tecnica') {
+                b.className = 'btn btn-sm btn-outline-success bg-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn';
             } else {
-                b.className = 'btn btn-sm btn-outline-primary bg-white rounded-pill px-3 fw-bold agenda-filter-btn';
+                b.className = 'btn btn-sm btn-outline-primary bg-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn';
             }
         });
         if (btnEl) {
-            btnEl.className = type === 'tecnica'
-                ? 'btn btn-sm btn-success text-white rounded-pill px-3 fw-bold agenda-filter-btn'
-                : 'btn btn-sm btn-primary text-white rounded-pill px-3 fw-bold agenda-filter-btn';
+            if (type === 'cirugia') {
+                btnEl.className = 'btn btn-sm btn-danger text-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn shadow-sm';
+            } else if (type === 'tecnica') {
+                btnEl.className = 'btn btn-sm btn-success text-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn shadow-sm';
+            } else {
+                btnEl.className = 'btn btn-sm btn-primary text-white rounded-pill px-3 py-1.5 fw-bold agenda-filter-btn shadow-sm';
+            }
         }
         document.querySelectorAll('.agenda-unit-card').forEach(card => {
             const cType = card.getAttribute('data-agenda-type') || 'medica';
@@ -1048,12 +1105,20 @@ body.theme-dark .cal-day.available:hover {
                                 <li><button class="dropdown-item py-2 text-danger fw-bold" onclick="cancelAppointment(${slot.appointment_id}, '${key}', '${dateStr}')"><i class="bi bi-trash me-2"></i> Eliminar Turno</button></li>
                             </ul>`;
 
+                        const isSurgerySlot = (agendaType === 'cirugia');
                         const isExtra = slot.is_extra || false;
-                        const cardClass = isExtra ? 'slot-extra' : 'slot-booked';
-                        const timeColorClass = isExtra ? 'text-warning' : 'text-success';
-                        const statusText = isExtra ? '<i class="bi bi-lightning-charge-fill me-1"></i>SOBRETURNO' : 'Asignado';
-                        const statusColorClass = isExtra ? 'bg-warning bg-opacity-25 text-dark border border-warning' : 'bg-success bg-opacity-10 text-success';
-                        const iconClass = isExtra ? 'bi-lightning-charge-fill text-warning' : 'bi-person-check-fill text-primary';
+                        const cardClass = isExtra ? 'slot-extra' : (isSurgerySlot ? 'slot-booked-surgery' : 'slot-booked');
+                        const timeColorClass = isExtra ? 'text-warning' : (isSurgerySlot ? 'text-danger' : 'text-success');
+                        const statusText = isExtra
+                            ? (isSurgerySlot ? '<i class="bi bi-heart-pulse-fill me-1"></i>CIRUGÍA EXTRA' : '<i class="bi bi-lightning-charge-fill me-1"></i>SOBRETURNO')
+                            : (isSurgerySlot ? '<i class="bi bi-heart-pulse-fill me-1"></i>CIRUGÍA PROGRAMADA' : 'Asignado');
+                        const statusColorClass = isExtra
+                            ? 'bg-warning bg-opacity-25 text-dark border border-warning'
+                            : (isSurgerySlot ? 'bg-danger text-white shadow-sm' : 'bg-success bg-opacity-10 text-success');
+                        const iconClass = isExtra
+                            ? 'bi-lightning-charge-fill text-warning'
+                            : (isSurgerySlot ? 'bi-bandaid-fill text-danger' : 'bi-person-check-fill text-primary');
+                        const reasonHeading = isSurgerySlot ? 'Cirugía / Procedimiento:' : 'Motivo:';
 
                         html += `
                         <div class="slot-card ${cardClass} flex-column align-items-stretch mb-2 ${isPast ? 'opacity-75' : ''}">
@@ -1063,14 +1128,14 @@ body.theme-dark .cal-day.available:hover {
                                     <div>
                                         <h6 class="mb-0 fw-bold">
                                             <a href="/patients/${slot.patient_id}" class="text-dark text-decoration-none" title="Abrir Historia Clínica de ${slot.patient_name}">
-                                                <i class="bi ${iconClass} text-primary me-1"></i> ${slot.patient_name}
+                                                <i class="bi ${iconClass} me-1"></i> ${slot.patient_name}
                                             </a>
                                         </h6>
                                         <div class="d-flex flex-wrap align-items-center gap-2 mt-1" style="font-size: 0.78rem;">
                                             ${slot.patient_dni ? `<span class="text-muted"><i class="bi bi-card-text me-1"></i>DNI: <strong>${slot.patient_dni}</strong></span>` : ''}
                                             ${slot.patient_phone ? `<span class="text-muted"><i class="bi bi-telephone me-1"></i>${slot.patient_phone}</span>` : ''}
                                             ${slot.patient_os ? `<span class="badge bg-light text-primary border"><i class="bi bi-hospital me-1"></i>${slot.patient_os} ${slot.patient_affiliate ? '(' + slot.patient_affiliate + ')' : ''}</span>` : ''}
-                                            <span class="badge ${isExtra ? 'bg-primary' : 'bg-success'} bg-opacity-10 ${statusColorClass}">${statusText}</span>
+                                            <span class="badge ${statusColorClass}">${statusText}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -1080,7 +1145,7 @@ body.theme-dark .cal-day.available:hover {
                             </div>
                             ${(slot.reason || slot.notes) ? `
                             <div class="mt-2 pt-1 border-top d-flex flex-column gap-1" style="font-size: 0.75rem;">
-                                ${slot.reason ? `<div><span class="text-secondary fw-bold">Motivo:</span> <span class="text-dark">${slot.reason}</span></div>` : ''}
+                                ${slot.reason ? `<div><span class="${isSurgerySlot ? 'text-danger' : 'text-secondary'} fw-bold">${reasonHeading}</span> <span class="text-dark fw-semibold">${slot.reason}</span></div>` : ''}
                                 ${slot.notes ? `<div><span class="text-primary fw-bold"><i class="bi bi-chat-left-dots me-1"></i>Secretaría:</span> <span class="text-muted fst-italic">${slot.notes}</span></div>` : ''}
                             </div>
                             ` : ''}
@@ -1224,6 +1289,71 @@ body.theme-dark .cal-day.available:hover {
             });
     }
 
+    function syncBookingModalThemeByType(agendaType) {
+        const titleEl = document.getElementById('newAppointmentModalTitle');
+        const badgeEl = document.getElementById('newAppointmentTypeBadge');
+        const regPresets = document.getElementById('presetsRegularGroup');
+        const qxPresets = document.getElementById('presetsCirugiaGroup');
+        const reasonLbl = document.getElementById('appointmentReasonLabel');
+        const reasonInp = document.getElementById('appointmentReasonInput');
+        const waLbl = document.getElementById('newApptWhatsappLabel');
+        const submitBtn = document.getElementById('submitAppointmentBtn');
+
+        if (agendaType === 'cirugia') {
+            if (titleEl) titleEl.innerHTML = '<i class="bi bi-heart-pulse-fill text-danger me-2"></i>Programar Cirugía';
+            if (badgeEl) {
+                badgeEl.className = 'badge bg-danger text-white rounded-pill px-3 py-1 fw-bold shadow-sm';
+                badgeEl.innerHTML = '<i class="bi bi-bandaid-fill me-1"></i> Agenda de Cirugías';
+            }
+            if (regPresets) { regPresets.classList.add('d-none'); regPresets.classList.remove('d-flex'); }
+            if (qxPresets) { qxPresets.classList.remove('d-none'); qxPresets.classList.add('d-flex'); }
+            if (reasonLbl) reasonLbl.innerText = 'Procedimiento Quirúrgico y Ojo (sale en el WhatsApp)';
+            if (reasonInp) reasonInp.placeholder = 'Ej: Catarata (Faco + LIO) OD, Avastin OI, Lasik AO...';
+            if (waLbl) waLbl.innerHTML = '<i class="bi bi-whatsapp text-success me-1"></i> Enviar confirmación de CIRUGÍA por WhatsApp al instante (y recordatorio previo automático)';
+            if (submitBtn) submitBtn.style.background = 'linear-gradient(135deg, #e11d48 0%, #9f1239 100%)';
+        } else if (agendaType === 'tecnica') {
+            if (titleEl) titleEl.innerHTML = '<i class="bi bi-eyedropper text-success me-2"></i>Agendar Estudio Técnico';
+            if (badgeEl) {
+                badgeEl.className = 'badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 fw-bold';
+                badgeEl.innerText = 'Agenda Técnica / Estudios';
+            }
+            if (regPresets) { regPresets.classList.remove('d-none'); regPresets.classList.add('d-flex'); }
+            if (qxPresets) { qxPresets.classList.add('d-none'); qxPresets.classList.remove('d-flex'); }
+            if (reasonLbl) reasonLbl.innerText = 'Estudio a Realizar / Notas';
+            if (reasonInp) reasonInp.placeholder = 'Ej: Campo Visual, OCT Macular, Biometría...';
+            if (waLbl) waLbl.innerHTML = '<i class="bi bi-whatsapp text-success me-1"></i> Enviar confirmación por WhatsApp al instante (según reglas activas)';
+            if (submitBtn) submitBtn.style.background = 'linear-gradient(135deg, #10b981 0%, #059669 100%)';
+        } else {
+            if (titleEl) titleEl.innerHTML = '<i class="bi bi-calendar-event text-primary me-2"></i>Agendar Turno de Consultorio';
+            if (badgeEl) {
+                badgeEl.className = 'badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-3 py-1 fw-bold';
+                badgeEl.innerText = 'Agenda de Turnos';
+            }
+            if (regPresets) { regPresets.classList.remove('d-none'); regPresets.classList.add('d-flex'); }
+            if (qxPresets) { qxPresets.classList.add('d-none'); qxPresets.classList.remove('d-flex'); }
+            if (reasonLbl) reasonLbl.innerText = 'Motivo / Notas rápidas';
+            if (reasonInp) reasonInp.placeholder = 'Ej: Control, Anteojos, Fondo de ojo...';
+            if (waLbl) waLbl.innerHTML = '<i class="bi bi-whatsapp text-success me-1"></i> Enviar confirmación por WhatsApp al instante (según reglas activas)';
+            if (submitBtn) submitBtn.style.background = 'linear-gradient(135deg, var(--primary-color) 0%, var(--secondary-color) 100%)';
+        }
+    }
+
+    function onModalAgendaUnitSwitch(newUid) {
+        const { uid: key, doctorId, agendaType } = resolveUidParts(newUid);
+        document.getElementById('formDoctorSelect').value = doctorId;
+        document.getElementById('formAgendaTypeSelect').value = agendaType;
+        document.getElementById('formAgendaUidSelect').value = key;
+        syncBookingModalThemeByType(agendaType);
+    }
+
+    function appendSurgeryEyeTag(eye) {
+        const inp = document.getElementById('appointmentReasonInput');
+        if (!inp) return;
+        const clean = inp.value.replace(/\s*\b(OD|OI|AO|Ojo OD|Ojo OI|Ambos Ojos)\b\s*$/i, '').trim();
+        inp.value = clean ? `${clean} - Ojo ${eye}` : `Cirugía Ojo ${eye}`;
+        inp.focus();
+    }
+
     function openBookingFromExpress(uid, date, time, duration) {
         const { uid: key, doctorId, agendaType } = resolveUidParts(uid);
         document.getElementById('formDoctorSelect').value = doctorId;
@@ -1232,6 +1362,9 @@ body.theme-dark .cal-day.available:hover {
         document.getElementById('formDateSelect').value = date;
         document.getElementById('formTimeSelect').value = time;
         document.getElementById('formDurationSelect').value = duration;
+        const switcher = document.getElementById('modalAgendaTargetSwitcher');
+        if (switcher) switcher.value = key;
+        syncBookingModalThemeByType(agendaType);
         
         const modal = new bootstrap.Modal(document.getElementById('newAppointmentModal'));
         modal.show();
@@ -1619,7 +1752,16 @@ body.theme-dark .cal-day.available:hover {
         Object.keys(doctorStates).forEach(uid => renderCalendar(uid));
         
         // Init nearest Express Slots (Phase 17)
-        loadNearestSlots(); 
+        loadNearestSlots();
+
+        // Si viene ?view=cirugia (o medica / tecnica) desde la ficha del paciente, activar ese selector arriba
+        const requestedView = urlParams.get('view');
+        if (requestedView && ['medica', 'cirugia', 'tecnica'].includes(requestedView)) {
+            const targetFilterBtn = document.querySelector(`.agenda-filter-btn[data-filter="${requestedView}"]`);
+            if (targetFilterBtn) {
+                filterAgendasByType(requestedView, targetFilterBtn);
+            }
+        } 
 
         // Phase 17: Patient Habits Hook
         const patientSelect = document.querySelector('select[name="patient_id"]');

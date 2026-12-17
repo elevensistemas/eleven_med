@@ -36,14 +36,22 @@
                     <div class="col-lg-4 col-md-6">
                         <label class="form-label text-muted small fw-bold">Profesional y Tipo de Agenda *</label>
                         <select name="agenda_target" id="configDoctorSelect" class="form-control bg-white border shadow-none form-select fw-semibold" required>
-                            <option value="">-- Seleccionar Médico o Técnico/a --</option>
+                            <option value="">-- Seleccionar Agenda (Turnos, Cirugías o Estudios) --</option>
                             @php
                                 $medUnits = collect($agendaUnits ?? [])->where('agenda_type', 'medica');
+                                $qxUnits  = collect($agendaUnits ?? [])->where('agenda_type', 'cirugia');
                                 $tecUnits = collect($agendaUnits ?? [])->where('agenda_type', 'tecnica');
                             @endphp
                             @if($medUnits->count() > 0)
-                                <optgroup label="🩺 Agendas Médicas (Consultorio)">
+                                <optgroup label="🩺 Agendas de Turnos (Consultorio Médico)">
                                     @foreach($medUnits as $u)
+                                        <option value="{{ $u['target_key'] }}" data-label="{{ $u['agenda_label'] }}">{{ $u['short_option'] }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endif
+                            @if($qxUnits->count() > 0)
+                                <optgroup label="❤️‍🩹 Agendas de Cirugías (Quirófano / Procedimientos)">
+                                    @foreach($qxUnits as $u)
                                         <option value="{{ $u['target_key'] }}" data-label="{{ $u['agenda_label'] }}">{{ $u['short_option'] }}</option>
                                     @endforeach
                                 </optgroup>
@@ -58,18 +66,19 @@
                         </select>
                     </div>
                     <div class="col-lg-3 col-md-6">
-                        <label class="form-label text-muted small fw-bold">Especialidad / Estudio (Etiqueta)</label>
-                        <input type="text" name="agenda_label" id="configAgendaLabelInput" class="form-control bg-white border shadow-none" placeholder="Ej: Campos Visuales, OCT, Consultorio...">
+                        <label class="form-label text-muted small fw-bold">Especialidad / Quirófano / Estudio</label>
+                        <input type="text" name="agenda_label" id="configAgendaLabelInput" class="form-control bg-white border shadow-none" placeholder="Ej: Quirófano, Consultorio, OCT...">
                     </div>
                     <div class="col-lg-3 col-md-6">
-                        <label class="form-label text-muted small fw-bold">Duración de Cada Turno *</label>
+                        <label class="form-label text-muted small fw-bold">Duración de Cada Turno / Cirugía *</label>
                         <select name="appointment_duration" id="appointmentDurationSelect" class="form-control bg-white border shadow-none form-select" required>
                             <option value="10">Cada 10 minutos</option>
                             <option value="15">Cada 15 minutos</option>
                             <option value="20" selected>Cada 20 minutos (Estándar)</option>
-                            <option value="30">Cada 30 minutos</option>
+                            <option value="30">Cada 30 minutos (Cirugías / Estudios)</option>
                             <option value="45">Cada 45 minutos</option>
-                            <option value="60">Cada 60 minutos (Estudios largos)</option>
+                            <option value="60">Cada 60 minutos (Cirugías / Estudios largos)</option>
+                            <option value="90">Cada 90 minutos</option>
                         </select>
                     </div>
                     <div class="col-lg-2 col-md-6 text-md-end">
@@ -290,10 +299,12 @@
                             <tr>
                                 <td>
                                     <div class="fw-bold text-dark">{{ $block->doctor->name ?? 'General' }}</div>
-                                    @if(($block->agenda_type ?? 'medica') === 'tecnica')
+                                    @if(($block->agenda_type ?? 'medica') === 'cirugia')
+                                        <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill" style="font-size: 0.7rem;"><i class="bi bi-heart-pulse-fill me-1"></i>Agenda de Cirugías</span>
+                                    @elseif(($block->agenda_type ?? 'medica') === 'tecnica')
                                         <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill" style="font-size: 0.7rem;">Agenda Técnica / Estudios</span>
                                     @else
-                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill" style="font-size: 0.7rem;">Agenda Médica</span>
+                                        <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill" style="font-size: 0.7rem;">Agenda de Turnos</span>
                                     @endif
                                 </td>
                                 <td>{{ $block->start_datetime->format('d/m/Y H:i') }}</td>
@@ -430,9 +441,11 @@
 
             const selOpt = this.options[this.selectedIndex];
             labelInput.value = selOpt ? (selOpt.getAttribute('data-label') || '') : '';
-            labelInput.placeholder = agendaType === 'tecnica'
-                ? 'Ej: Campos Visuales, OCT, Biometría...'
-                : 'Ej: Consultorio General, Retina, Glaucoma...';
+            labelInput.placeholder = agendaType === 'cirugia'
+                ? 'Ej: Quirófano Central, Cataratas e Intravítreas...'
+                : (agendaType === 'tecnica'
+                    ? 'Ej: Campos Visuales, OCT, Biometría...'
+                    : 'Ej: Consultorio General, Retina, Glaucoma...');
 
             axios.get(`/api/agenda/config/${docId}?agenda_type=${encodeURIComponent(agendaType)}`)
                 .then(res => {

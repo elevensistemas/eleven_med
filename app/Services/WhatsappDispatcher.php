@@ -32,17 +32,26 @@ class WhatsappDispatcher
             'send_on_reschedule' => true,
             'send_reminder_before' => true,
             'reminder_days_before' => $daysBefore, // 1 = 24hs, 2 = 48hs, 3 = 72hs, 7 = 7 días
+            'send_surgery_reminder_before' => true,
+            'surgery_reminder_days_before' => 1, // Anticipación específica para Agenda de Cirugías (ej: 24 o 48 hs antes)
             'reminder_time' => $dbCfg && $dbCfg->reminder_time ? substr($dbCfg->reminder_time, 0, 5) : '09:00',
-            // Destinatarios ("A quién enviar")
+            // Destinatarios y Tipos de Agenda ("A quién enviar")
+            'notify_medica' => true,
+            'notify_cirugia' => true,
+            'notify_tecnica' => true,
             'doctor_scope' => 'all', // 'all' | 'selected'
             'doctor_ids' => [],
             'include_overbooked' => true,
-            // Plantillas ("Cómo se envía")
+            // Plantillas Turnos / Estudios ("Cómo se envía")
             'template_instant_new' => "Hola {nombre}, te confirmamos que tu turno en *{clinica}* quedó registrado para el día *{fecha_turno}* a las *{hora_turno} hs* con *{medico}*.",
             'template_instant_reschedule' => "Hola {nombre}, te informamos que tu turno en *{clinica}* fue reprogramado para el día *{fecha_turno}* a las *{hora_turno} hs* con *{medico}*.",
             'template_reminder' => ($dbCfg && !empty($dbCfg->message_template))
                 ? $dbCfg->message_template
                 : "Hola {nombre}, te recordamos tu turno en *{clinica}* para el día *{fecha_turno}* a las *{hora_turno} hs* con *{medico}*. Por favor, confirmá tu asistencia respondiendo este mensaje.",
+            // Plantillas Exclusivas para Agenda de Cirugías
+            'template_surgery_instant_new' => "Hola {nombre}, te confirmamos que tu *cirugía ({motivo})* en *{clinica}* quedó programada para el día *{fecha_turno}* a las *{hora_turno} hs* con *{medico}*.",
+            'template_surgery_instant_reschedule' => "Hola {nombre}, te informamos que tu *cirugía ({motivo})* en *{clinica}* fue reprogramada para el día *{fecha_turno}* a las *{hora_turno} hs* con *{medico}*.",
+            'template_surgery_reminder' => "Hola {nombre}, te recordamos tu *cirugía ({motivo})* programada en *{clinica}* para el día *{fecha_turno}* a las *{hora_turno} hs* con *{medico}*. Por favor, confirmá tu asistencia respondiendo este mensaje.",
         ];
     }
 
@@ -154,6 +163,16 @@ class WhatsappDispatcher
         if (empty($rules['is_active'])) {
             return false;
         }
+        $aType = $appt->agenda_type ?: 'medica';
+        if ($aType === 'cirugia' && array_key_exists('notify_cirugia', $rules) && empty($rules['notify_cirugia'])) {
+            return false;
+        }
+        if ($aType === 'tecnica' && array_key_exists('notify_tecnica', $rules) && empty($rules['notify_tecnica'])) {
+            return false;
+        }
+        if ($aType === 'medica' && array_key_exists('notify_medica', $rules) && empty($rules['notify_medica'])) {
+            return false;
+        }
         if (empty($rules['include_overbooked']) && !empty($appt->is_overbooked)) {
             return false;
         }
@@ -164,6 +183,41 @@ class WhatsappDispatcher
             }
         }
         return true;
+    }
+
+    public static function resolveTemplateForEvent(Appointment $appt, string $eventType, array $rules): string
+    {
+        $isCirugia = ($appt->agenda_type === 'cirugia');
+        if ($isCirugia) {
+            $key = match ($eventType) {
+                'instant_new' => 'template_surgery_instant_new',
+                'instant_reschedule' => 'template_surgery_instant_reschedule',
+                default => 'template_surgery_reminder',
+            };
+            if (!empty($rules[$key])) {
+                return $rules[$key];
+            }
+        }
+
+        $fallbackKey = match ($eventType) {
+            'instant_new' => 'template_instant_new',
+            'instant_reschedule' => 'template_instant_reschedule',
+            default => 'template_reminder',
+        };
+
+        return (string)($rules[$fallbackKey] ?? '');
+    }
+
+    public static function formatAppointmentSlotLabel(Appointment $appt): string
+    {
+        $base = Carbon::parse($appt->date)->format('d/m/Y') . ' ' . substr((string)$appt->time, 0, 5) . ' hs';
+        if ($appt->agenda_type === 'cirugia') {
+            return '❤️‍🩹 Cirugía · ' . $base;
+        }
+        if ($appt->agenda_type === 'tecnica') {
+            return '🔬 Estudio · ' . $base;
+        }
+        return $base;
     }
 
     public static function renderAppointmentTemplate(string $template, Appointment $appt, array $rules): string
@@ -180,8 +234,15 @@ class WhatsappDispatcher
             $doctorName = 'Dr(a). ' . $doctorName;
         }
 
+        $defaultReason = match ($appt->agenda_type) {
+            'cirugia' => 'Procedimiento Quirúrgico',
+            'tecnica' => 'Estudio Oftalmológico',
+            default => 'Consulta Oftalmológica',
+        };
+        $motivo = trim((string)($appt->reason ?? '')) ?: $defaultReason;
+
         return str_replace(
-            ['{nombre}', '{apellido}', '{nombre_completo}', '{fecha_turno}', '{hora_turno}', '{medico}', '{clinica}'],
+            ['{nombre}', '{apellido}', '{nombre_completo}', '{fecha_turno}', '{hora_turno}', '{medico}', '{clinica}', '{motivo}'],
             [
                 $firstName,
                 $lastName,
@@ -190,13 +251,14 @@ class WhatsappDispatcher
                 substr((string)$appt->time, 0, 5),
                 $doctorName,
                 $rules['clinic_name'] ?? 'Consultorio Dr. Cortalezzi',
+                $motivo,
             ],
             $template
         );
     }
 
     /**
-     * Encola un mensaje de WhatsApp para un turno (o envío directo) y registra en el historial.
+     * Encola un mensaje de WhatsApp para un turno o cirugía (o envío directo) y registra en el historial.
      */
     public static function dispatchForAppointment(Appointment $appt, string $eventType, bool $bypassTriggerCheck = false): array
     {
@@ -219,24 +281,22 @@ class WhatsappDispatcher
         $rawPhone = trim((string)($patient->phone ?? ''));
         $digits = preg_replace('/[^0-9]/', '', $rawPhone);
 
-        $templateKey = match ($eventType) {
-            'instant_new' => 'template_instant_new',
-            'instant_reschedule' => 'template_instant_reschedule',
-            default => 'template_reminder',
-        };
-        $message = self::renderAppointmentTemplate($rules[$templateKey] ?? '', $appt, $rules);
+        $templateStr = self::resolveTemplateForEvent($appt, $eventType, $rules);
+        $message = self::renderAppointmentTemplate($templateStr, $appt, $rules);
         $msgId = $eventType . '_' . $appt->id . '_' . uniqid();
         $nowIso = now()->toIso8601String();
         $patientLabel = $patient ? trim($patient->last_name . ', ' . $patient->first_name) : 'Paciente';
         $doctorLabel = $appt->doctor->name ?? 'Staff';
-        $apptSlotLabel = Carbon::parse($appt->date)->format('d/m/Y') . ' ' . substr((string)$appt->time, 0, 5) . ' hs';
+        $apptSlotLabel = self::formatAppointmentSlotLabel($appt);
+        $agendaType = $appt->agenda_type ?: 'medica';
 
         if (strlen($digits) < 7) {
             // Registrar como omitido por teléfono inválido
-            self::mutateBridgeState(function (array $st) use ($msgId, $eventType, $patientLabel, $rawPhone, $doctorLabel, $apptSlotLabel, $message, $nowIso) {
+            self::mutateBridgeState(function (array $st) use ($msgId, $eventType, $agendaType, $patientLabel, $rawPhone, $doctorLabel, $apptSlotLabel, $message, $nowIso) {
                 array_unshift($st['history'], [
                     'id' => $msgId,
                     'type' => $eventType,
+                    'agenda_type' => $agendaType,
                     'patient_name' => $patientLabel,
                     'phone' => $rawPhone ?: 'Sin teléfono',
                     'doctor_name' => $doctorLabel,
@@ -254,7 +314,7 @@ class WhatsappDispatcher
         }
 
         // Encolar en el puente para entrega inmediata desde la PC del consultorio
-        self::mutateBridgeState(function (array $st) use ($msgId, $eventType, $patientLabel, $rawPhone, $doctorLabel, $apptSlotLabel, $message, $nowIso) {
+        self::mutateBridgeState(function (array $st) use ($msgId, $eventType, $agendaType, $patientLabel, $rawPhone, $doctorLabel, $apptSlotLabel, $message, $nowIso) {
             $st['outbox'][] = [
                 'id' => $msgId,
                 'phone' => $rawPhone,
@@ -264,6 +324,7 @@ class WhatsappDispatcher
             array_unshift($st['history'], [
                 'id' => $msgId,
                 'type' => $eventType,
+                'agenda_type' => $agendaType,
                 'patient_name' => $patientLabel,
                 'phone' => $rawPhone,
                 'doctor_name' => $doctorLabel,
@@ -282,14 +343,14 @@ class WhatsappDispatcher
     }
 
     /**
-     * Revisa y encola recordatorios automáticos previos (ej: 24 hs antes a la hora elegida).
+     * Revisa y encola recordatorios automáticos previos tanto para Turnos/Estudios como para Agenda de Cirugías.
      * Se ejecuta dentro del mutex de mutateBridgeState cuando la PC del consultorio está conectada.
      */
     public static function enqueueScheduledRemindersInState(array $state): array
     {
         try {
             $rules = self::getRules();
-            if (empty($rules['is_active']) || empty($rules['send_reminder_before'])) {
+            if (empty($rules['is_active'])) {
                 return $state;
             }
 
@@ -298,83 +359,137 @@ class WhatsappDispatcher
                 return $state;
             }
 
-            $daysBefore = max(1, (int)($rules['reminder_days_before'] ?? 1));
-            $targetDate = Carbon::today()->addDays($daysBefore)->toDateString();
+            $batches = [];
 
-            $query = Appointment::with(['patient', 'doctor'])
-                ->whereDate('date', $targetDate)
-                ->whereIn('status', ['pending', 'confirmed']);
-
-            if (empty($rules['include_overbooked'])) {
-                $query->where(function ($q) {
-                    $q->whereNull('is_overbooked')->orWhere('is_overbooked', false);
-                });
-            }
-            if (($rules['doctor_scope'] ?? 'all') === 'selected') {
-                $docIds = array_map('intval', $rules['doctor_ids'] ?? []);
-                if (empty($docIds)) {
-                    return $state;
+            // 1. Recordatorios de Turnos Médicos y Estudios Técnicos
+            if (!empty($rules['send_reminder_before'])) {
+                $allowedNonSurg = [];
+                if (!array_key_exists('notify_medica', $rules) || !empty($rules['notify_medica'])) {
+                    $allowedNonSurg[] = 'medica';
                 }
-                $query->whereIn('doctor_id', $docIds);
+                if (!array_key_exists('notify_tecnica', $rules) || !empty($rules['notify_tecnica'])) {
+                    $allowedNonSurg[] = 'tecnica';
+                }
+                if (!empty($allowedNonSurg)) {
+                    $daysBefore = max(1, (int)($rules['reminder_days_before'] ?? 1));
+                    $batches[] = [
+                        'target_date' => Carbon::today()->addDays($daysBefore)->toDateString(),
+                        'types' => $allowedNonSurg,
+                        'include_null_medica' => in_array('medica', $allowedNonSurg, true),
+                    ];
+                }
             }
 
-            $appointments = $query->orderBy('time')->get();
+            // 2. Recordatorios Pre-Quirúrgicos de Agenda de Cirugías
+            $surgReminderActive = array_key_exists('send_surgery_reminder_before', $rules)
+                ? !empty($rules['send_surgery_reminder_before'])
+                : !empty($rules['send_reminder_before']);
+            $surgAllowed = !array_key_exists('notify_cirugia', $rules) || !empty($rules['notify_cirugia']);
+
+            if ($surgReminderActive && $surgAllowed) {
+                $surgDaysBefore = max(1, (int)($rules['surgery_reminder_days_before'] ?? ($rules['reminder_days_before'] ?? 1)));
+                $batches[] = [
+                    'target_date' => Carbon::today()->addDays($surgDaysBefore)->toDateString(),
+                    'types' => ['cirugia'],
+                    'include_null_medica' => false,
+                ];
+            }
+
+            if (empty($batches)) {
+                return $state;
+            }
+
             $nowIso = now()->toIso8601String();
 
-            foreach ($appointments as $appt) {
-                $remKey = $appt->id . '_' . $targetDate;
-                if (isset($state['sent_reminders'][$remKey])) {
-                    continue;
+            foreach ($batches as $batch) {
+                $targetDate = $batch['target_date'];
+                $types = $batch['types'];
+                $includeNullMedica = $batch['include_null_medica'];
+
+                $query = Appointment::with(['patient', 'doctor'])
+                    ->whereDate('date', $targetDate)
+                    ->whereIn('status', ['pending', 'confirmed'])
+                    ->where(function ($q) use ($types, $includeNullMedica) {
+                        $q->whereIn('agenda_type', $types);
+                        if ($includeNullMedica) {
+                            $q->orWhereNull('agenda_type');
+                        }
+                    });
+
+                if (empty($rules['include_overbooked'])) {
+                    $query->where(function ($q) {
+                        $q->whereNull('is_overbooked')->orWhere('is_overbooked', false);
+                    });
+                }
+                if (($rules['doctor_scope'] ?? 'all') === 'selected') {
+                    $docIds = array_map('intval', $rules['doctor_ids'] ?? []);
+                    if (empty($docIds)) {
+                        continue;
+                    }
+                    $query->whereIn('doctor_id', $docIds);
                 }
 
-                $patient = $appt->patient;
-                $rawPhone = trim((string)($patient->phone ?? ''));
-                $digits = preg_replace('/[^0-9]/', '', $rawPhone);
-                $patientLabel = $patient ? trim($patient->last_name . ', ' . $patient->first_name) : 'Paciente';
-                $doctorLabel = $appt->doctor->name ?? 'Staff';
-                $apptSlotLabel = Carbon::parse($appt->date)->format('d/m/Y') . ' ' . substr((string)$appt->time, 0, 5) . ' hs';
-                $msg = self::renderAppointmentTemplate($rules['template_reminder'] ?? '', $appt, $rules);
-                $msgId = 'rem_' . $appt->id . '_' . uniqid();
+                $appointments = $query->orderBy('time')->get();
 
-                $state['sent_reminders'][$remKey] = time();
+                foreach ($appointments as $appt) {
+                    $remKey = $appt->id . '_' . $targetDate;
+                    if (isset($state['sent_reminders'][$remKey])) {
+                        continue;
+                    }
 
-                if (strlen($digits) < 7) {
+                    $patient = $appt->patient;
+                    $rawPhone = trim((string)($patient->phone ?? ''));
+                    $digits = preg_replace('/[^0-9]/', '', $rawPhone);
+                    $patientLabel = $patient ? trim($patient->last_name . ', ' . $patient->first_name) : 'Paciente';
+                    $doctorLabel = $appt->doctor->name ?? 'Staff';
+                    $apptSlotLabel = self::formatAppointmentSlotLabel($appt);
+                    $tplStr = self::resolveTemplateForEvent($appt, 'reminder', $rules);
+                    $msg = self::renderAppointmentTemplate($tplStr, $appt, $rules);
+                    $msgId = 'rem_' . $appt->id . '_' . uniqid();
+                    $agendaType = $appt->agenda_type ?: 'medica';
+
+                    $state['sent_reminders'][$remKey] = time();
+
+                    if (strlen($digits) < 7) {
+                        array_unshift($state['history'], [
+                            'id' => $msgId,
+                            'type' => 'reminder',
+                            'agenda_type' => $agendaType,
+                            'patient_name' => $patientLabel,
+                            'phone' => $rawPhone ?: 'Sin teléfono',
+                            'doctor_name' => $doctorLabel,
+                            'appointment_label' => $apptSlotLabel,
+                            'message' => $msg,
+                            'status' => 'failed',
+                            'error' => 'Sin teléfono válido en ficha',
+                            'created_at' => $nowIso,
+                            'delivered_at' => null,
+                        ]);
+                        continue;
+                    }
+
+                    $state['outbox'][] = [
+                        'id' => $msgId,
+                        'phone' => $rawPhone,
+                        'message' => $msg,
+                        'created_at' => time(),
+                    ];
+
                     array_unshift($state['history'], [
                         'id' => $msgId,
                         'type' => 'reminder',
+                        'agenda_type' => $agendaType,
                         'patient_name' => $patientLabel,
-                        'phone' => $rawPhone ?: 'Sin teléfono',
+                        'phone' => $rawPhone,
                         'doctor_name' => $doctorLabel,
                         'appointment_label' => $apptSlotLabel,
                         'message' => $msg,
-                        'status' => 'failed',
-                        'error' => 'Sin teléfono válido en ficha',
+                        'status' => 'queued',
+                        'error' => null,
                         'created_at' => $nowIso,
                         'delivered_at' => null,
                     ]);
-                    continue;
                 }
-
-                $state['outbox'][] = [
-                    'id' => $msgId,
-                    'phone' => $rawPhone,
-                    'message' => $msg,
-                    'created_at' => time(),
-                ];
-
-                array_unshift($state['history'], [
-                    'id' => $msgId,
-                    'type' => 'reminder',
-                    'patient_name' => $patientLabel,
-                    'phone' => $rawPhone,
-                    'doctor_name' => $doctorLabel,
-                    'appointment_label' => $apptSlotLabel,
-                    'message' => $msg,
-                    'status' => 'queued',
-                    'error' => null,
-                    'created_at' => $nowIso,
-                    'delivered_at' => null,
-                ]);
             }
 
             $state['history'] = array_slice($state['history'], 0, 150);

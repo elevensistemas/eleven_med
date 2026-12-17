@@ -143,14 +143,20 @@ class WhatsappConfigController extends Controller
         $request->validate([
             'clinic_name' => 'nullable|string|max:120',
             'reminder_days_before' => 'required|integer|min:1|max:30',
+            'surgery_reminder_days_before' => 'nullable|integer|min:1|max:30',
             'reminder_time' => 'required|date_format:H:i',
             'doctor_scope' => 'required|string|in:all,selected',
             'doctor_ids' => 'nullable|array',
             'template_instant_new' => 'required|string',
             'template_instant_reschedule' => 'required|string',
             'template_reminder' => 'required|string',
+            'template_surgery_instant_new' => 'nullable|string',
+            'template_surgery_instant_reschedule' => 'nullable|string',
+            'template_surgery_reminder' => 'nullable|string',
             'api_url' => 'nullable|url',
         ]);
+
+        $defaults = WhatsappDispatcher::defaultRules();
 
         WhatsappDispatcher::saveRules([
             'is_active' => $request->has('is_active'),
@@ -159,32 +165,42 @@ class WhatsappConfigController extends Controller
             'send_on_reschedule' => $request->has('send_on_reschedule'),
             'send_reminder_before' => $request->has('send_reminder_before'),
             'reminder_days_before' => (int)$request->input('reminder_days_before', 1),
+            'send_surgery_reminder_before' => $request->has('send_surgery_reminder_before'),
+            'surgery_reminder_days_before' => (int)$request->input('surgery_reminder_days_before', 1),
             'reminder_time' => substr((string)$request->input('reminder_time', '09:00'), 0, 5),
+            'notify_medica' => $request->has('notify_types_present') ? $request->has('notify_medica') : true,
+            'notify_cirugia' => $request->has('notify_types_present') ? $request->has('notify_cirugia') : true,
+            'notify_tecnica' => $request->has('notify_types_present') ? $request->has('notify_tecnica') : true,
             'doctor_scope' => $request->input('doctor_scope', 'all'),
             'doctor_ids' => array_map('intval', $request->input('doctor_ids', [])),
             'include_overbooked' => $request->has('include_overbooked'),
             'template_instant_new' => $request->input('template_instant_new'),
             'template_instant_reschedule' => $request->input('template_instant_reschedule'),
             'template_reminder' => $request->input('template_reminder'),
+            'template_surgery_instant_new' => trim((string)$request->input('template_surgery_instant_new', '')) ?: $defaults['template_surgery_instant_new'],
+            'template_surgery_instant_reschedule' => trim((string)$request->input('template_surgery_instant_reschedule', '')) ?: $defaults['template_surgery_instant_reschedule'],
+            'template_surgery_reminder' => trim((string)$request->input('template_surgery_reminder', '')) ?: $defaults['template_surgery_reminder'],
             'api_url' => $request->input('api_url'),
         ]);
 
-        return redirect()->route('whatsapp.index')->with('success', 'Reglas de envío, destinatarios y plantillas de WhatsApp guardadas correctamente.');
+        return redirect()->route('whatsapp.index')->with('success', 'Reglas de envío (Turnos y Cirugías), destinatarios y plantillas de WhatsApp guardadas correctamente.');
     }
 
     /**
-     * Disparador manual de recordatorios para todos los turnos de una fecha elegida (ej: mañana o lunes).
+     * Disparador manual de recordatorios para todos los turnos y/o cirugías de una fecha elegida.
      */
     public function sendManualBatch(Request $request)
     {
         $validated = $request->validate([
             'target_date' => 'required|date',
             'doctor_id' => 'nullable',
+            'agenda_type' => 'nullable|string|in:all,medica,cirugia,tecnica',
             'force_resend' => 'nullable|boolean',
         ]);
 
         $targetDate = Carbon::parse($validated['target_date'])->toDateString();
         $doctorId = !empty($validated['doctor_id']) && $validated['doctor_id'] !== 'all' ? (int)$validated['doctor_id'] : null;
+        $agendaTypeFilter = $validated['agenda_type'] ?? 'all';
         $forceResend = $request->boolean('force_resend');
 
         $query = Appointment::with(['patient', 'doctor'])
@@ -194,6 +210,16 @@ class WhatsappConfigController extends Controller
 
         if ($doctorId) {
             $query->where('doctor_id', $doctorId);
+        }
+
+        if ($agendaTypeFilter === 'cirugia') {
+            $query->where('agenda_type', 'cirugia');
+        } elseif ($agendaTypeFilter === 'tecnica') {
+            $query->where('agenda_type', 'tecnica');
+        } elseif ($agendaTypeFilter === 'medica') {
+            $query->where(function ($q) {
+                $q->where('agenda_type', 'medica')->orWhereNull('agenda_type');
+            });
         }
 
         $appointments = $query->get();

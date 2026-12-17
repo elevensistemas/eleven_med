@@ -1181,6 +1181,12 @@ body.theme-dark .sidebar-nav-container {
                             <i class="bi bi-plus-circle-fill text-primary"></i> Cargar Nuevas Cirugías
                             <small class="text-muted fw-normal" style="font-size: 0.78rem;">(1 renglón auto-expandible)</small>
                         </h6>
+                        <a href="{{ route('agenda.index') }}?view=cirugia&preselect_patient_id={{ $patient->id }}&preselect_patient_fname={{ urlencode($patient->first_name) }}&preselect_patient_lname={{ urlencode($patient->last_name) }}&preselect_patient_dni={{ $patient->dni }}"
+                           class="btn btn-sm rounded-pill px-3 fw-bold text-white shadow-sm d-inline-flex align-items-center gap-1"
+                           style="background: linear-gradient(135deg, #e11d48 0%, #9f1239 100%); border: none; font-size: 0.8rem;"
+                           title="Programar fecha y hora en la Agenda de Cirugías con recordatorio por WhatsApp">
+                            <i class="bi bi-calendar-heart-fill"></i> Programar en Agenda de Cirugías
+                        </a>
                     </div>
 
                     <form action="{{ route('patient.surgeries.store', $patient) }}" method="POST">
@@ -1723,13 +1729,21 @@ body.theme-dark .sidebar-nav-container {
                                             <div class="small text-muted"><i class="bi bi-clock me-1"></i>{{ \Carbon\Carbon::parse($appt->time)->format('H:i') }} hs</div>
                                         </td>
                                         <td>
-                                            @if($appt->is_overbooked)
+                                            @if(($appt->agenda_type ?? 'medica') === 'cirugia')
+                                                <span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-25 rounded-pill px-3 py-1 fw-bold" style="font-size:0.75rem;">
+                                                    <i class="bi bi-heart-pulse-fill me-1"></i> Cirugía Programada
+                                                </span>
+                                            @elseif(($appt->agenda_type ?? 'medica') === 'tecnica')
+                                                <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 rounded-pill px-3 py-1 fw-bold" style="font-size:0.75rem;">
+                                                    <i class="bi bi-eyedropper me-1"></i> Estudio Técnico
+                                                </span>
+                                            @elseif($appt->is_overbooked)
                                                 <span class="badge bg-warning bg-opacity-25 text-dark border border-warning rounded-pill px-3 py-1 fw-bold" style="font-size:0.75rem;">
                                                     <i class="bi bi-exclamation-circle me-1"></i> Sobreturno
                                                 </span>
                                             @else
                                                 <span class="badge bg-light text-secondary border rounded-pill px-3 py-1" style="font-size:0.75rem;">
-                                                    Turno Regular
+                                                    Turno Consultorio
                                                 </span>
                                             @endif
                                         </td>

@@ -12,13 +12,16 @@ class AppointmentController extends Controller
 {
     protected function normalizeAgendaType(?string $type): string
     {
-        return ($type === 'tecnica') ? 'tecnica' : 'medica';
+        return in_array($type, ['tecnica', 'cirugia'], true) ? $type : 'medica';
     }
 
     protected function applyAgendaTypeScope($query, string $agendaType)
     {
         if ($agendaType === 'tecnica') {
             return $query->where('agenda_type', 'tecnica');
+        }
+        if ($agendaType === 'cirugia') {
+            return $query->where('agenda_type', 'cirugia');
         }
         return $query->where(function ($q) {
             $q->where('agenda_type', 'medica')->orWhereNull('agenda_type');
@@ -134,7 +137,7 @@ class AppointmentController extends Controller
         $validated = $request->validate([
             'patient_id' => 'required|exists:patients,id',
             'doctor_id' => 'required|exists:users,id',
-            'agenda_type' => 'nullable|string|in:medica,tecnica',
+            'agenda_type' => 'nullable|string|in:medica,tecnica,cirugia',
             'date' => 'required|date',
             'time' => 'required',
             'duration_minutes' => 'integer',
@@ -860,7 +863,7 @@ class AppointmentController extends Controller
             'date' => 'required|date',
             'time' => 'required|string',
             'doctor_id' => 'nullable|exists:users,id',
-            'agenda_type' => 'nullable|string|in:medica,tecnica',
+            'agenda_type' => 'nullable|string|in:medica,tecnica,cirugia',
             'reason' => 'nullable|string|max:500',
             'is_overbooked' => 'nullable|boolean',
         ]);
@@ -938,7 +941,7 @@ class AppointmentController extends Controller
     {
         $validated = $request->validate([
             'doctor_id' => 'required|exists:users,id',
-            'agenda_type' => 'nullable|string|in:medica,tecnica',
+            'agenda_type' => 'nullable|string|in:medica,tecnica,cirugia',
             'date' => 'required|date',
             'end_date' => 'nullable|date',
             'block_type' => 'required|string|in:day,vacation,range_days,range,slot',
@@ -1013,7 +1016,7 @@ class AppointmentController extends Controller
     {
         $validated = $request->validate([
             'doctor_id' => 'required|exists:users,id',
-            'agenda_type' => 'nullable|string|in:medica,tecnica',
+            'agenda_type' => 'nullable|string|in:medica,tecnica,cirugia',
             'date' => 'required|date',
             'mode' => 'required|string|in:slot,time_range,day,all_block',
             'start_time' => 'nullable|string',
@@ -1069,7 +1072,7 @@ class AppointmentController extends Controller
     {
         $validated = $request->validate([
             'doctor_id' => 'required|exists:users,id',
-            'agenda_type' => 'nullable|string|in:medica,tecnica',
+            'agenda_type' => 'nullable|string|in:medica,tecnica,cirugia',
             'date' => 'required|date',
             'start_time' => 'required|string',
             'end_time' => 'required|string',
@@ -1138,7 +1141,7 @@ class AppointmentController extends Controller
     {
         $validated = $request->validate([
             'doctor_id' => 'required|exists:users,id',
-            'agenda_type' => 'nullable|string|in:medica,tecnica',
+            'agenda_type' => 'nullable|string|in:medica,tecnica,cirugia',
             'date' => 'required|date',
         ]);
 

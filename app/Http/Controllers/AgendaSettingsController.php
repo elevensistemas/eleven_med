@@ -13,7 +13,7 @@ class AgendaSettingsController extends Controller
 {
     protected function normalizeAgendaType(?string $type): string
     {
-        return ($type === 'tecnica') ? 'tecnica' : 'medica';
+        return in_array($type, ['tecnica', 'cirugia'], true) ? $type : 'medica';
     }
 
     protected function scopeAgendaType($query, string $agendaType)
@@ -21,13 +21,19 @@ class AgendaSettingsController extends Controller
         if ($agendaType === 'tecnica') {
             return $query->where('agenda_type', 'tecnica');
         }
+        if ($agendaType === 'cirugia') {
+            return $query->where('agenda_type', 'cirugia');
+        }
         return $query->where(function ($q) {
             $q->where('agenda_type', 'medica')->orWhereNull('agenda_type');
         });
     }
 
     /**
-     * Construye el listado de agendas configurables separadas por función (Médica vs Técnica/Estudios).
+     * Construye el listado de agendas configurables separadas por función:
+     * - Agenda Médica (Turnos de Consultorio)
+     * - Agenda de Cirugías (Quirófano / Procedimientos)
+     * - Agenda Técnica / Estudios
      */
     public static function buildAgendaUnits(): array
     {
@@ -55,11 +61,31 @@ class AgendaSettingsController extends Controller
                 'agenda_type' => 'medica',
                 'person_name' => $doc->name,
                 'agenda_label' => $cfg->agenda_label ?? '',
-                'badge' => 'Agenda Médica',
-                'display_title' => 'Agenda Médica — ' . $doc->name . (!empty($cfg->agenda_label) ? ' (' . $cfg->agenda_label . ')' : ''),
-                'short_option' => $doc->name . ' — Agenda Médica' . (!empty($cfg->agenda_label) ? ' (' . $cfg->agenda_label . ')' : ''),
+                'badge' => 'Agenda de Turnos',
+                'display_title' => 'Agenda de Turnos — ' . $doc->name . (!empty($cfg->agenda_label) ? ' (' . $cfg->agenda_label . ')' : ''),
+                'short_option' => $doc->name . ' — Agenda de Turnos' . (!empty($cfg->agenda_label) ? ' (' . $cfg->agenda_label . ')' : ''),
                 'subtitle' => $customLabel,
                 'has_config' => (bool)$cfg,
+            ];
+        }
+
+        foreach ($medicos as $doc) {
+            $cfgQx = $configs->first(function ($c) use ($doc) {
+                return (int)$c->doctor_id === (int)$doc->id && (($c->agenda_type ?? '') === 'cirugia');
+            });
+            $customQxLabel = $cfgQx && !empty($cfgQx->agenda_label) ? $cfgQx->agenda_label : 'Quirófano / Cirugías';
+            $units[] = [
+                'uid' => $doc->id . '_cirugia',
+                'target_key' => $doc->id . '|cirugia',
+                'doctor_id' => $doc->id,
+                'agenda_type' => 'cirugia',
+                'person_name' => $doc->name,
+                'agenda_label' => $cfgQx->agenda_label ?? '',
+                'badge' => 'Agenda de Cirugías',
+                'display_title' => 'Agenda de Cirugías — ' . $doc->name . (!empty($cfgQx->agenda_label) ? ' (' . $cfgQx->agenda_label . ')' : ''),
+                'short_option' => $doc->name . ' — Agenda de Cirugías (' . $customQxLabel . ')',
+                'subtitle' => $customQxLabel,
+                'has_config' => (bool)$cfgQx,
             ];
         }
 
@@ -258,7 +284,7 @@ class AgendaSettingsController extends Controller
 
         $request->validate([
             'doctor_id' => 'required|exists:users,id',
-            'agenda_type' => 'nullable|string|in:medica,tecnica',
+            'agenda_type' => 'nullable|string|in:medica,tecnica,cirugia',
             'agenda_label' => 'nullable|string|max:120',
             'appointment_duration' => 'required|integer',
             'days' => 'nullable|array',
@@ -394,6 +420,12 @@ class AgendaSettingsController extends Controller
             }
         }
 
-        return redirect()->route('agenda.settings')->with('success', 'Los horarios semanales de la agenda (' . ($agendaType === 'tecnica' ? 'Técnica / Estudios' : 'Médica') . ') se han guardado correctamente.');
+        $typeLabel = match ($agendaType) {
+            'cirugia' => 'Agenda de Cirugías',
+            'tecnica' => 'Técnica / Estudios',
+            default => 'Turnos / Consultorio',
+        };
+
+        return redirect()->route('agenda.settings')->with('success', 'Los horarios semanales de la agenda (' . $typeLabel . ') se han guardado correctamente.');
     }
 }
